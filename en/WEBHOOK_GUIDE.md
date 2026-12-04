@@ -19,21 +19,18 @@ Fiat pay-in events; see [Fiat Pay-in Webhook](fiat-payin.md#webhook) for the pay
 
 - `transaction.fiat.payin.proof_submitted`: The user submitted the payment proof
 - `transaction.fiat.payin.appealed`: The order entered an appeal
-- `transaction.fiat.payin.refunding`: The collection partner returned a refund proof
-- `transaction.fiat.payin.completed`: Collection succeeded and USDT was credited
-- `transaction.fiat.payin.refunded`: Refunded
-- `transaction.fiat.payin.cancelled`: The payment window expired and the order was cancelled
+- `transaction.fiat.payin.completed`: Collection succeeded and was credited to the merchant's fiat account (CNY)
+- `transaction.fiat.payin.refunded`: Operations ruled the order refunded
+- `transaction.fiat.payin.cancelled`: Operations cancelled a pending-payment order
 - `transaction.fiat.payin.failed`: Funds did not arrive and the order failed
 
 Fiat pay-out events; see [Fiat Pay-out Webhook](fiat-payout.md#webhook) for the payload:
 
 - `transaction.fiat.payout.accepted`: The partner accepted the order
-- `transaction.fiat.payout.proof_submitted`: The partner submitted the payment
-- `transaction.fiat.payout.customer_confirmed`: The recipient confirmed receipt
 - `transaction.fiat.payout.appealed`: The order entered an appeal
-- `transaction.fiat.payout.completed`: Pay-out succeeded
-- `transaction.fiat.payout.failed`: Pay-out failed and the frozen amount was released
-- `transaction.fiat.payout.rejected`: The partner rejected the order or did not accept it in time, and the frozen amount was released
+- `transaction.fiat.payout.completed`: Pay-out succeeded (the partner completed the payment or the platform ruled it completed)
+- `transaction.fiat.payout.failed`: Pay-out failed and the frozen CNY was released
+- `transaction.fiat.payout.rejected`: The partner rejected the order or did not accept it in time, and the frozen CNY was released
 
 ## 3. Webhook Configuration
 

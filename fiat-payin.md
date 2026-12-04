@@ -8,10 +8,10 @@ API Key 必须勾选 **Fiat Pay-in**（scope 键 `fiatPayIn`），否则三个�
 
 ### 对接流程说明 {#flow}
 
-1. 用户在商户侧选择法币入金，金额为 200,000–500,000 的整数 CNY。商户页面不要展示汇率或预估 USDT。
+1. 用户在商户侧选择法币入金，金额为 200,000–500,000 的整数 CNY。订单按 CNY 结算，不涉及汇率。
 2. 商户服务端调用接口[**创建法币收款订单**](#create-fiat-payin-order)，成功后把返回的 `checkoutUrl` 交给该用户，整页跳转或 iframe 嵌入均可。
-3. 用户在 Paypaz 托管收银台完成转账并上传凭证。收款服务商核验到账后，Paypaz 按建单时锁定的汇率把 USDT 记入商户余额，并推送 Webhook。
-4. 商户订阅[**Webhook**](#webhook) 的 7 个事件。回调未到时，用接口[**查询法币收款订单详情**](#query-fiat-payin-order)或[**分页查询法币收款订单**](#query-fiat-payin-order-list)兜底。
+3. 用户在 Paypaz 托管收银台完成转账并上传凭证。收款服务商核验到账后，Paypaz 把订单金额记入商户的法币账户（CNY）并扣收代收手续费，然后推送 Webhook。
+4. 商户订阅[**Webhook**](#webhook) 的 6 个事件。回调未到时，用接口[**查询法币收款订单详情**](#query-fiat-payin-order)或[**分页查询法币收款订单**](#query-fiat-payin-order-list)兜底。
 5. 订单成功即已入账，商户无需另行发起结算。把结果告知用户的方式由商户决定。
 
 ```
@@ -19,7 +19,7 @@ POST createFiatPayInOrder → 返回 orderNo 与 checkoutUrl
   ↓
 用户打开 checkoutUrl，转账并上传凭证 → Webhook proof_submitted
   ↓
-收款服务商核验；申诉、退款时 → Webhook appealed / refunding
+收款服务商核验；有争议时 → Webhook appealed
   ↓
 订单终态 → Webhook completed / refunded / failed / cancelled
   ↓
@@ -65,7 +65,8 @@ POST /t-api/openapi/v1/op/openapi/createFiatPayInOrder
     "idNo": "110101199001011234",
     "country": "CN",
     "ethnicity": "01",
-    "dateOfBirth": "1990-05-20"
+    "dateOfBirth": "1990-05-20",
+    "birthPlace": "110000"
   },
   "returnUrl": "https://broker.example.com/deposit/result"
 }
@@ -94,10 +95,11 @@ POST /t-api/openapi/v1/op/openapi/createFiatPayInOrder
 | ----------- | ------ | ----- | ------------------------------ | ----- | -------------------------------------------------------- |
 | name        | string | true  | 1–64 字                         | 客户姓名  | 去首尾空格                                                    |
 | idType      | string | true  | `ID_CARD` / `PASSPORT`         | 证件类型  | 区分大小写，见[**KYC 枚举**](#kyc)                               |
-| idNo        | string | true  | 1–64 位                         | 证件号   | 入库与跨商户判重前去掉空格并转大写                                        |
+| idNo        | string | true  | 1–64 位                         | 证件号   | 入库前去掉空格并转大写                                        |
 | country     | string | true  | `CN` / `HK` / `MO` / `TW`      | 国家或地区 | 区分大小写                                                    |
 | ethnicity   | string | false | `01`–`56`                      | 民族    | GB/T 3304 两位编码。不传则不会分到设置了民族条件的收款卡                        |
 | dateOfBirth | string | false | `YYYY-MM-DD`                   | 出生日期  | 按 Asia/Shanghai 的当天校验，不能晚于当天。不传则不会分到设置了年龄条件的收款卡             |
+| birthPlace  | string | false | 31 个省级编码                       | 出生地   | GB/T 2260 省级 6 位码，只接受中国大陆 31 个省级行政区，见[**出生地 birthPlace**](#birth-place)。不传则不会分到设置了出生地条件的收款卡 |
 
 - `name`、`idNo`、`userId` 的 64 位上限按去空格前的原文计算。
 - 枚举、日期、URL、长度不合法时返回参数错误 `500100000`，`msg` 指出字段，见[**参数不合法**](#invalid-params)。
@@ -150,26 +152,25 @@ _响应信息主体_
 | fiatAmount        | string | 始终                    | 订单金额 CNY，两位小数。入参是整数，出参补 `.00`                                                         |
 | status            | string | 始终                    | 订单状态，见[**订单状态**](#status)。新建时固定为 `PENDING_PAYMENT`                                     |
 | checkoutUrl       | string | 始终                    | 托管收银台地址，路径为 `/fiat-deposit?pageId=`。见下方说明                                              |
-| expireAt          | string | 始终                    | 支付窗口截止时间，建单后 30 分钟。窗口内未上传凭证，订单变为 `CANCELLED`                                          |
+| expireAt          | string | 始终                    | 原付款时限，建单后 30 分钟，仅供展示。过了该时间订单不会自动取消，用户仍可上传凭证                                     |
 | createdAt         | string | 始终                    | 建单时间                                                                                   |
 | proofSubmittedAt  | string | 已提交凭证                 | 用户提交凭证的时间                                                                              |
-| settlementRate    | string | `SUCCEEDED`           | 商户结算汇率 Rm，含义为 1 USDT = Rm CNY，4 位小数                                                    |
-| creditAmount      | string | `SUCCEEDED`           | 商户入账 USDT，两位小数                                                                         |
-| feeAmount         | string | `SUCCEEDED`           | 充值手续费 USDT，两位小数。为 0 时返回 `"0.00"`                                                      |
-| netCreditAmount   | string | `SUCCEEDED`           | `creditAmount − feeAmount`，两位小数                                                        |
+| settlementCurrency | string | `SUCCEEDED`          | 结算币种：上线后创建的订单为 `CNY`；上线前已成功的历史订单为 `USDT`                                                 |
+| feeAmount         | string | `SUCCEEDED`           | 代收手续费，两位小数，币种同 `settlementCurrency`。为 0 时返回 `"0.00"`                                       |
+| netCreditAmount   | string | `SUCCEEDED`           | 净入账，两位小数。CNY 订单为 `fiatAmount − feeAmount`；USDT 历史订单为原入账 USDT 减手续费                         |
 | completedAt       | string | `SUCCEEDED`           | 确认收款或裁定生效的时间                                                                           |
-| refundAmount      | string | `REFUNDING` / `REFUNDED` | 实际退款 CNY，两位小数，可能小于订单金额                                                                |
-| refundSubmittedAt | string | 收款服务商回传过退款凭证          | 回传退款凭证的时间，驳回后再次回传会更新。运营人工标记已退款的订单没有此字段                                                 |
-| refundedAt        | string | `REFUNDED`            | Paypaz 确认退款或运营标记已退款的时间                                                                 |
+| refundAmount      | string | `REFUNDED`（仅历史订单）     | 上线前已退款的历史订单可能带当时记录的退款金额 CNY；平台不再记录退款金额，上线后的订单不返回此字段                               |
+| refundedAt        | string | `REFUNDED`            | 运营裁定已退款的时间                                                                               |
 | failReason        | string | `FAILED`              | `USER_NOT_PAID` / `FORGED_PROOF` / `WRONG_ACCOUNT` / `OTHER`                           |
 | failedAt          | string | `FAILED`              | 失败时间                                                                                   |
-| cancelledAt       | string | `CANCELLED`           | 取消时间，等于 `expireAt`                                                                     |
+| cancelledAt       | string | `CANCELLED`           | 订单实际取消时间，即运营在管理系统取消的操作时间                                                                |
+| cancelReason      | string | `CANCELLED`           | 运营填写的取消原因。上线前因超时取消的历史订单没有此字段                                                            |
 
 - **`checkoutUrl`**：
   - 每次返回的链接字符串都可能不同，但都指向同一笔订单，并且长期有效，终态后打开的是结果页。不要用它做比对或去重。
   - `pageId` 是加密令牌，不能解析，任何改动都会导致链接无效。
 - **结算字段**：只在订单为 `SUCCEEDED` 时返回，新建的响应里没有。
-- **不返回的信息**：收款服务商汇率 Rc、价差、收款服务商名称，以及卡号、户名、开户行。
+- **不返回的信息**：收款服务商名称与收款服务商手续费，以及卡号、户名、开户行。订单不使用任何汇率。
 - **申诉信息**：只在 Webhook `appealed` 中提供，查询接口不返回。
 
 #### 建单校验顺序 {#create-validation-order}
@@ -183,14 +184,15 @@ _响应信息主体_
 5. 金额能否解析成数字，不能则返回场景⑥。
 6. 出生日期是否合法、是否晚于当天（`500100000`）。
 7. 同一商户订单号已有订单时，直接返回该单。
-8. 业务校验：⑦ 未开通 → ⑥ 金额 → ① 判重 → ② 资质 → 按 ④ ＞ ③ ＞ ⑤ 的优先级返回一个原因。
+8. 业务校验：⑦ 未开通 → ⑥ 金额 → ⑤ 指定的收款服务商不可接单 → ② 资质 → 按 ③ ＞ ⑤ 的优先级返回一个原因。
 
 业务规则：
-- **跨商户判重**：同一证件类型 + 证件号，在任意商户下已有进行中的订单（待付款、待核验、申诉中、退款中），返回场景①。这与「同一商户订单号幂等」不是一回事。
+- **不判重**：同一客户（同一证件类型 + 证件号）可以在任意商户下不限笔数下单，已有进行中的订单不影响新订单。
 - **分配收款卡**：
-  - 按单笔金额、国家、民族、年龄匹配收款卡，多张卡都匹配时按「最久未被分配」轮询。
+  - 订单只在商户配置指定的收款服务商的卡中分配，不会改派给其他收款服务商。指定的收款服务商账号停用、代收业务已关闭、代收暂停接单或未配置服务商手续费时，返回场景⑤。
+  - 按单笔金额、国家、出生地、民族、年龄匹配收款卡，多张卡都匹配时按「最久未被分配」轮询。
   - 卡上没配的条件视为不限。卡配了某个条件而本单没传对应资料，视为不命中该卡。
-- **资质命中的卡都不可用时**，按优先级只返回一个原因：可提现不足（④）＞ 不在服务时间或本时段剩余额度不足（③）＞ 卡停用、收款服务商停用、汇率不可用或收款服务商代收业务已关闭（⑤）。
+- **资质命中的卡都不可用时**，按优先级只返回一个原因：不在服务时间或本时段剩余额度不足（③）＞ 卡已停用（⑤）。下单不校验收款服务商的余额。
 - **服务时间**：按北京时间计算，含开始时刻、不含结束时刻。服务时间内都可以分配新订单，服务时间外不分配。
 - **场景③ 推荐时段**：有可推荐的下一时段时，`data` 带 `startTime` / `endTime`，格式为 `HH:mm`，不带日期。取所有资质命中且启用的收款卡中最早开始的时段：当天的时段还没开始就推荐当天，否则推荐次日。
 
@@ -207,7 +209,7 @@ _响应信息主体_
 - `500105010`：API Key 未勾选 Fiat Pay-in
 - `500100000`：参数不合法，见[**参数不合法**](#invalid-params)
 - `429100000`：请求频率超限
-- `500105047`–`500105053`：建单拒绝，见[**建单拒绝**](#create-rejections)
+- `500105048`–`500105053`：建单拒绝，见[**建单拒绝**](#create-rejections)
 - `500`：结果未知，请用同一个 `merchantOrderNo` 重试或查单
 
 ---
@@ -248,10 +250,9 @@ GET /t-api/openapi/v1/op/openapi/fiatPayInOrderInfo
     "expireAt": "1791622800000",
     "createdAt": "1791621000000",
     "proofSubmittedAt": "1791621600000",
-    "settlementRate": "7.2720",
-    "creditAmount": "29702.97",
-    "feeAmount": "148.52",
-    "netCreditAmount": "29554.45",
+    "settlementCurrency": "CNY",
+    "feeAmount": "1080.00",
+    "netCreditAmount": "214920.00",
     "completedAt": "1791624300000"
   }
 }
@@ -335,8 +336,6 @@ POST /t-api/openapi/v1/op/openapi/fiatPayInOrders
 | » pageSize   | integer(int32)                 | 每页条数                                     |
 | » list       | array[FiatPayInOrderOpenApiVO] | 每一项与单笔查询的 `data` 相同，见[**FiatPayInOrderOpenApiVO 属性**](#fiat-payin-order-vo) |
 
-- 支付窗口到期的订单，在系统完成取消处理之前，按 `statuses` 筛选时仍归在 `PENDING_PAYMENT` 下，但返回的 `status` 已显示为 `CANCELLED`。
-
 #### 错误码
 
 - `500105036`：只传了 `createdStart` 或 `createdEnd` 其中一个
@@ -367,16 +366,15 @@ POST /t-api/openapi/v1/op/openapi/fiatPayInOrders
 | ----------------------------------------- | ----------------------------------------- | ---------------------------------------------------------- |
 | `transaction.fiat.payin.proof_submitted`  | 用户提交凭证，进入待核验                              | `proofSubmittedAt`                                         |
 | `transaction.fiat.payin.appealed`         | 进入申诉中（收款服务商或商户发起）                         | `appealType`、`appealedAt`                                  |
-| `transaction.fiat.payin.refunding`        | 收款服务商回传退款凭证。驳回后再次回传会再推一次                  | `refundAmount`、`refundSubmittedAt`                         |
-| `transaction.fiat.payin.completed`        | 确认收款，或裁定「无异常 / 资金已到账」后自动结算                | `settlementRate`、`creditAmount`、`feeAmount`、`completedAt`  |
-| `transaction.fiat.payin.refunded`         | Paypaz 确认退款，或运营标记已退款                       | `refundAmount`、`refundedAt`                                |
-| `transaction.fiat.payin.cancelled`        | 支付窗口内未提交凭证                                | `cancelledAt`                                              |
+| `transaction.fiat.payin.completed`        | 确认收款，或裁定「无异常 / 资金已到账」后自动结算                | `settlementCurrency`、`feeAmount`、`netCreditAmount`、`completedAt` |
+| `transaction.fiat.payin.refunded`         | 运营裁定已退款                                   | `refundedAt`                                               |
+| `transaction.fiat.payin.cancelled`        | 运营在管理系统取消待付款订单                            | `cancelReason`、`cancelledAt`                               |
 | `transaction.fiat.payin.failed`           | 裁定资金未到账                                   | `failReason`、`failedAt`                                    |
 
 **载荷格式与查询接口不同：**
-- 金额是去掉末尾 0 的十进制字符串，例如 `"216000"`、`"7.272"`；手续费为 0 时是 `"0"`。
+- 金额是去掉末尾 0 的十进制字符串，例如 `"216000"`、`"1080"`；手续费为 0 时是 `"0"`。
 - 时间是毫秒时间戳字符串。
-- 载荷里没有 `fiatCurrency`、`status` 和 `netCreditAmount`。事件名已经对应状态；净入账请自行计算 `creditAmount − feeAmount`。
+- 载荷里没有 `fiatCurrency` 和 `status`，事件名已经对应状态。
 
 ```json
 {
@@ -386,9 +384,9 @@ POST /t-api/openapi/v1/op/openapi/fiatPayInOrders
     "merchantOrderNo": "B20261010000123",
     "userId": "U10023841",
     "fiatAmount": "216000",
-    "settlementRate": "7.272",
-    "creditAmount": "29702.97",
-    "feeAmount": "148.52",
+    "settlementCurrency": "CNY",
+    "feeAmount": "1080",
+    "netCreditAmount": "214920",
     "completedAt": "1791624300000"
   }
 }
@@ -397,28 +395,26 @@ POST /t-api/openapi/v1/op/openapi/fiatPayInOrders
 - **`appealType` 取值**：`ARRIVAL_ABNORMAL` 到账异常 / `NOT_RECEIVED` 未查到入账 / `MERCHANT` 商户申诉。
 - **不推送的情况**：
   - 下单被同步拒绝时不推送。建单被拒与异步终态「失败」不同：前者是创建接口的错误码，后者是 `transaction.fiat.payin.failed`。
-  - 退款凭证被驳回时不推送，订单回到申诉中；收款服务商重新回传后会再推一次 `refunding`。
-  - 运营人工标记已退款时直接推 `refunded`，不会先推 `refunding`。
-- **`cancelled` 的时机**：支付窗口到期后由定时任务推送，`cancelledAt` 等于 `expireAt`，不是推送时间。
-- **去重**：回调不带事件 ID，请按 `orderNo + eventType + 该事件的时间字段` 去重。只按订单号 + 事件名去重，会丢掉第二次 `refunding`。
-- **`completed` 的内容**：不含收款服务商汇率 Rc 与价差。手续费从商户余额另行扣收，`creditAmount` 不是先扣手续费后的金额。
+  - 完成后申诉的发起、补充材料与关闭不推送任何事件。
+- **`cancelled` 的时机**：运营取消后推送，`cancelledAt` 为实际取消时间。订单不会因超过付款时限而自动取消，也不会因此推送。
+- **去重**：回调不带事件 ID，请按 `orderNo + eventType` 去重。
+- **`completed` 的内容**：金额为 CNY 口径，`feeAmount` 为代收手续费，`netCreditAmount = fiatAmount − feeAmount`；不含任何汇率、收款服务商信息与收款服务商手续费。
 
 ---
 
 ### 订单状态 {#status}
 
-终态唯一且不可逆。收银台把待核验、申诉中、退款中都显示为「处理中」；商户接口与 Webhook 使用下表的细分状态。
+终态唯一且不可逆。收银台把待核验、申诉中都显示为「处理中」；商户接口与 Webhook 使用下表的细分状态。
 
 | status            | 中文  | 终态 | 含义                               |
 | ----------------- | --- | -- | -------------------------------- |
 | `PENDING_PAYMENT` | 待付款 |    | 已建单，等待用户转账并上传凭证                  |
 | `VERIFYING`       | 待核验 |    | 凭证已提交                            |
-| `APPEALING`       | 申诉中 |    | 平台裁定中，或已裁定需退款、等待回传               |
-| `REFUNDING`       | 退款中 |    | 退款凭证已回传，等待 Paypaz 确认。驳回后回到申诉中    |
-| `SUCCEEDED`       | 成功  | 是  | USDT 已入账                         |
+| `APPEALING`       | 申诉中 |    | 平台裁定中                            |
+| `SUCCEEDED`       | 成功  | 是  | 已记入商户法币账户（CNY）                   |
 | `REFUNDED`        | 已退款 | 是  | 原路退回，商户无入账                       |
 | `FAILED`          | 失败  | 是  | 资金未到账，无退款                        |
-| `CANCELLED`       | 已取消 | 是  | 支付窗口超时，未提交凭证                     |
+| `CANCELLED`       | 已取消 | 是  | 运营在管理系统取消。订单不会因超过付款时限自动取消       |
 
 ---
 
@@ -441,6 +437,21 @@ POST /t-api/openapi/v1/op/openapi/fiatPayInOrders
 | `TW` | 中国台湾 |
 
 收款卡的国家条件目前只能配置为 `CN` 或不限，因此 `HK`、`MO`、`TW` 的客户只能分到没有设置国家条件的卡。
+
+#### 出生地 birthPlace（GB/T 2260） {#birth-place}
+
+只接受中国大陆 31 个省级行政区的 6 位码；港澳台编码（`810000` / `820000` / `710000`）、2 位省份码和市级编码都按参数错误拒单。
+
+| 编码 | 省份 | 编码 | 省份 | 编码 | 省份 | 编码 | 省份 |
+| -- | -- | -- | -- | -- | -- | -- | -- |
+| 110000 | 北京 | 120000 | 天津 | 130000 | 河北 | 140000 | 山西 |
+| 150000 | 内蒙古 | 210000 | 辽宁 | 220000 | 吉林 | 230000 | 黑龙江 |
+| 310000 | 上海 | 320000 | 江苏 | 330000 | 浙江 | 340000 | 安徽 |
+| 350000 | 福建 | 360000 | 江西 | 370000 | 山东 | 410000 | 河南 |
+| 420000 | 湖北 | 430000 | 湖南 | 440000 | 广东 | 450000 | 广西 |
+| 460000 | 海南 | 500000 | 重庆 | 510000 | 四川 | 520000 | 贵州 |
+| 530000 | 云南 | 540000 | 西藏 | 610000 | 陕西 | 620000 | 甘肃 |
+| 630000 | 青海 | 640000 | 宁夏 | 650000 | 新疆 |  |  |
 
 #### 民族 ethnicity（GB/T 3304）
 
@@ -467,20 +478,20 @@ POST /t-api/openapi/v1/op/openapi/fiatPayInOrders
 
 业务拒绝仍是 HTTP 200，用 body 的 `code` 区分。`Accept-Language` 的首选语言为 `zh-CN` 时 `msg` 为中文，其余为英文。除下面注明的情况外，`data` 为 `null`。请按错误码处理，不要改写文案含义。
 
-创建、单笔查询、分页查询共用下面这些码。不要复用加密货币支付订单的 `500105033`–`500105035`。另外，`500105047` 在充币地址接口中表示「未开通 Meta Trader」，请按接口区分含义。
+创建、单笔查询、分页查询共用下面这些码。不要复用加密货币支付订单的 `500105033`–`500105035`。`500105047` 只在充币地址接口中出现（未开通 Meta Trader），法币收款不再返回。
 
 #### 建单拒绝 {#create-rejections}
 
 | 场景         | code        | 含义                                                                                    | 中文 msg                     | English msg                                                                          |
 | ---------- | ----------- | ------------------------------------------------------------------------------------- | -------------------------- | ------------------------------------------------------------------------------------ |
-| ① 重复下单     | `500105047` | 同一证件类型 + 证件号已有进行中订单（待付款、待核验、申诉中、退款中），跨商户判重                                          | 您有一笔入金订单正在处理中，请完成后再发起。     | You have a deposit order in progress. Please complete it before starting a new one. |
-| ② 资质不匹配    | `500105048` | 没有任何收款卡（含停用的卡）同时满足单笔金额、国家、民族、年龄；当前没有任何收款卡时也返回此码。金额已在平台区间内、但落不进任何卡的单笔区间，也走这个码             | 不满足服务商要求，请联系客服。            | Does not meet the service provider's requirements. Please contact support.           |
+| ① 重复下单     | `500105047` | 已取消：同一客户不限笔数下单，下单不再返回此码                                                                            | —                          | —                                                                                    |
+| ② 资质不匹配    | `500105048` | 商户配置指定的收款服务商下，没有任何收款卡（含停用的卡）同时满足单笔金额、国家、出生地、民族、年龄；当前没有任何收款卡时也返回此码。金额已在平台区间内、但落不进任何卡的单笔区间，也走这个码 | 不满足服务商要求，请联系客服。            | Does not meet the service provider's requirements. Please contact support.           |
 | ③ 暂停且有下一时段 | `500105049` | 命中的卡不在服务时间，或本时段剩余额度不足以容纳本单，并且能算出下一可服务时段。`data.startTime` / `data.endTime` 为 `HH:mm` | 当前时段服务暂停，请于 09:00 - 17:00 再试。 | Service is paused for the current period. Please try again between 09:00 and 17:00. |
 | ③ 暂停且无下一时段 | `500105049` | 与上一行同一错误码。没有可推荐时段时 `data` 为 `null`，文案不同                                               | 当前时段服务暂停，请稍后再试。            | Service is paused for the current period. Please try again later.                   |
-| ④ 服务繁忙     | `500105050` | 匹配到的收款服务商可冻结 USDT 不足。建单要排队的锁（同一商户订单号、同一证件、同一收款服务商）5 秒内没拿到时也返回此码，文案相同             | 当前服务繁忙，请联系客服，稍后再试。         | The service is busy. Please contact customer support or try again later.            |
-| ⑤ 服务不可用    | `500105051` | 卡停用、收款服务商停用、汇率不可用，或收款服务商的代收业务已关闭                                                       | 当前服务不可用，请联系客服              | The service is unavailable. Please contact customer support.                         |
+| ④ 服务繁忙     | `500105050` | 建单需要排队的锁（同一商户订单号、同一收款服务商）5 秒内没拿到。不再因收款服务商余额不足返回此码                                                   | 当前服务繁忙，请联系客服，稍后再试。         | The service is busy. Please contact customer support or try again later.            |
+| ⑤ 服务不可用    | `500105051` | 指定的收款服务商账号停用、代收业务已关闭、代收暂停接单或未配置服务商手续费；或资质命中的卡都已停用                                         | 当前服务不可用，请联系客服              | The service is unavailable. Please contact customer support.                         |
 | ⑥ 金额不合法    | `500105052` | 金额不是整数、不在平台区间 200,000–500,000 内，或 `fiatAmount` 无法解析成数字。区间写在文案里，不随收款卡的单笔区间变化             | 入金金额需为 200,000 - 500,000 CNY 之间的整数 | The deposit amount must be a whole number between 200,000 and 500,000 CNY.          |
-| ⑦ 未开通      | `500105053` | 该商户没有启用中的 CNY/USDT 法币收款配置                                                             | 服务暂未开通，请联系客服。              | Service is not available. Please contact customer support.                          |
+| ⑦ 未开通      | `500105053` | 该商户没有启用中的法币收款配置                                                             | 服务暂未开通，请联系客服。              | Service is not available. Please contact customer support.                          |
 
 #### 查询与列表
 
@@ -535,11 +546,12 @@ POST /t-api/openapi/v1/op/openapi/fiatPayInOrders
 | 创建 | `customer.ethnicity is invalid`                                      | 民族不是空或 `01`–`56`                           |
 | 创建 | `customer.dateOfBirth must be YYYY-MM-DD`                            | 出生日期格式不对，或不是合法日期                           |
 | 创建 | `customer.dateOfBirth must not be after today`                       | 出生日期晚于 Asia/Shanghai 的当天                   |
+| 创建 | `customer.birthPlace must be a mainland China province code (GB/T 2260)` | 出生地不在[**出生地 birthPlace**](#birth-place)的 31 个编码内 |
 | 创建 | `returnUrl must not be blank`                                        | 返回地址为空                                     |
 | 创建 | `returnUrl length must be at most 1024`                              | 返回地址超过 1024                                |
 | 创建 | `returnUrl must start with http:// or https://`                      | 返回地址不是 http(s) URL                         |
 | 列表 | `pageNo must be at least 1 and pageSize must be between 1 and 100`   | 页码小于 1，或每页条数不在 1–100                       |
-| 列表 | `statuses contains an unknown value`                                 | 状态不是[**订单状态**](#status)中的 8 个值之一            |
+| 列表 | `statuses contains an unknown value`                                 | 状态不是[**订单状态**](#status)中的值                     |
 | 全部 | `参数类型错误` / `parameter type error`                                  | 请求体不是合法 JSON，或字段类型不对。此条随语言切换                  |
 | 全部 | `系统异常` / `System error`                                              | 未知的运行时异常。此条随语言切换                           |
 
@@ -555,16 +567,15 @@ POST /t-api/openapi/v1/op/openapi/fiatPayInOrders
 
 ### 金额、幂等与边界 {#rules}
 
-- **汇率锁定**：汇率、加点、手续费在建单时锁定。之后调整只影响新订单，结算使用订单上的快照值。
+- **手续费快照**：代收手续费配置在建单时锁定，之后调整只影响新订单，结算使用订单上的快照值。
 - **结算口径**：
-  - 商户结算汇率 Rm = 收款服务商汇率 Rc × (1 + 加点)，保留 4 位小数，向上取整。
-  - 入账 `creditAmount` = 订单金额 ÷ Rm，向下取整到 2 位小数。
-  - 手续费 `feeAmount`：按比例时为 `creditAmount × 费率`，固定金额时为配置的 USDT 值，都向上取整到 2 位小数。
-  - 净入账 `netCreditAmount` = `creditAmount − feeAmount`。
-- **示例**：216,000 CNY，收款汇率 7.20，加点 1%，手续费 0.5% → Rm `7.2720`，入账 `29702.97`，手续费 `148.52`，净入账 `29554.45`。
-- **入账网络**：USDT 记入商户法币收款配置中的入账网络，默认 TRON。
+  - 订单成功时，订单金额 A 记入商户法币账户（CNY），再扣收代收手续费 F。
+  - 手续费 F：按比例时为 `A × 费率`，单笔固定时为配置的 CNY 金额，都保留 2 位小数。
+  - 净入账 `netCreditAmount` = A − F。
+- **示例**：216,000 CNY，代收手续费 0.5% → `feeAmount` `1080.00`，`netCreditAmount` `214920.00`。
+- **付款时限**：`expireAt` 只用于收银台倒计时展示。超过该时间订单仍为待付款，用户仍可上传凭证；待付款订单只会因运营取消而变为已取消。
 - **幂等**：同一 `merchantOrderNo` 已经落成的订单一直可以再取；此前被拒则按本次请求重新校验。并发请求由服务端按「商户 + 商户订单号」加锁。
-- **判重范围**：进行中订单按证件判重，范围跨所有商户。已取消、失败、成功、已退款的订单不拦截新单。支付窗口到期后、系统完成取消处理前的短暂时间内，该订单仍可能被视为进行中，触发场景①。
+- **不判重**：同一客户可以在任意商户下不限笔数下单，进行中订单不拦截新单。
 - **收银台**：
   - 语言跟随浏览器，`zh` 开头显示中文，其余显示英文；页面上可以手动切换。链接不带语言参数。
   - 收银台没有申诉入口。

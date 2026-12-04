@@ -8,31 +8,28 @@ The API key must have **Fiat Pay-out** enabled (scope key `fiatPayOut`). Otherwi
 
 ### Integration Flow {#flow}
 
-1. The merchant server calls [**Create Fiat Pay-out Order**](#create-fiat-payout-order). Paypaz freezes the merchant's USDT at the locked rate and returns the order snapshot, including `orderNo` and the hosted page URL `hostedUrl`.
-2. The merchant gives `hostedUrl` to the recipient of that order. The recipient uses the hosted page to follow progress, confirm receipt or report a problem.
+1. The merchant server calls [**Create Fiat Pay-out Order**](#create-fiat-payout-order). Paypaz freezes the pay-out amount plus the fee in the merchant's fiat account (CNY) and returns the order snapshot, including `orderNo` and the hosted page URL `hostedUrl`.
+2. The merchant gives `hostedUrl` to the recipient of that order. The recipient uses the hosted page to follow progress or report a problem.
 3. The collection partner accepts and pays, and Paypaz sends [**Webhooks**](#webhook). The merchant can also follow up with [**Get Fiat Pay-out Order Details**](#query-fiat-payout-order) or [**Query Fiat Pay-out Orders**](#query-fiat-payout-order-list).
-4. Once the funds arrive, the merchant confirms receipt in the merchant portal under "Fiat Pay-in/Pay-out › Fiat Pay-out Records". Disputes and supplementary evidence are also handled in the merchant portal; these actions have no OpenAPI yet.
+4. The order completes as soon as the partner submits a payment for the full amount; the merchant does not confirm receipt. Supplementary materials during an appeal and post-completion appeals on completed orders are handled in the merchant portal under "Fiat Pay-in/Pay-out › Fiat Pay-out Records"; these actions have no OpenAPI yet.
 
 ```
-POST createFiatPayOutOrder → USDT frozen, orderNo and hostedUrl returned
+POST createFiatPayOutOrder → CNY frozen, orderNo and hostedUrl returned
   ↓
-Give hostedUrl to the recipient → the recipient follows progress, confirms receipt or reports a problem
+Give hostedUrl to the recipient → the recipient follows progress or reports a problem
   ↓
 A partner accepts → Webhook accepted
   ↓
-The partner pays → Webhook proof_submitted
-  ↓
-The merchant confirms receipt in the merchant portal → Webhook completed
-  (on a timeout or dispute → Webhook appealed, then completed / failed after the ruling)
+The partner submits a payment for the full amount → Webhook completed
+  (on a payment timeout or a partner payment exception → Webhook appealed, then completed / failed after the ruling)
   ↓
 If a callback is missing → GET fiatPayOutOrderInfo to reconcile
 ```
 
 **Order lifecycle:**
-- **Pending acceptance**: if no partner accepts within 60 minutes of creation, the order becomes `rejected` (`rejectReason = accept_timeout`) and the frozen USDT is released in full. A partner rejection also leads to `rejected` (`partner_rejected`).
-- **Pending payment**: if the partner submits no valid payment within 30 minutes of accepting, the order enters an appeal (`appealSource = timeout`) and `paymentTimeout` becomes `true`.
-- **Pending confirmation**: entered once the partner submits a payment that matches the order amount. If the merchant does not confirm within 30 minutes, the order enters an appeal (`appealSource = confirm_timeout`) and `confirmationTimeout` becomes `true`.
-- **Completed**: reached in only two ways: the merchant confirms receipt in the merchant portal, or the platform rules that the full amount arrived. A recipient confirming on the hosted page only records `customerConfirmedAt` and sends an event; it does not complete the order.
+- **Pending acceptance**: if no partner accepts within 30 minutes of creation (dispatch), the order becomes `rejected` (`rejectReason = accept_timeout`) and the frozen CNY is released in full. A partner rejection also leads to `rejected` (`partner_rejected`).
+- **Pending payment**: if the partner submits no payment within 30 minutes of accepting, the order enters an appeal (`appealSource = timeout`) and `paymentTimeout` becomes `true`. A payment exception reported by the partner while the order is pending payment also moves it into an appeal (`appealSource = partner`).
+- **Completed**: reached in only two ways: the partner submits a payment matching the order amount and the order completes immediately (`confirmationSource = partner_payment`), or the platform rules it completed (`platform_ruling`).
 - **Failed**: the platform rules a full release, `failReason = platform_release`.
 
 **Conventions:**
@@ -54,7 +51,7 @@ POST /t-api/openapi/v1/op/openapi/createFiatPayOutOrder
 
 - **Rate limit**: create, details and list are counted separately. Each API allows at most 120 calls per merchant per 60 seconds; beyond that it returns `429100000` with HTTP status 200.
 - **Recipient account**: must be the recipient's own account, with the account name matching the KYC name. Only CNY is supported, and the amount is a whole-number string within the range.
-- **Freezing**: on success the merchant's available USDT drops by `totalDebitAmount` immediately, booked per network as shown in `freezeSplit`.
+- **Freezing**: on success the available CNY in the merchant's fiat account drops by `totalDebitAmount` (pay-out amount + fee), which is frozen; the token account (USDT) is not involved.
 - **Hosted page**:
   - Give `hostedUrl` to the recipient of this order. The link is signed and can be opened until 30 days after the order reaches a terminal state.
   - With a `returnUrl`, the hosted page shows a "Return to merchant" button; without one it does not.
@@ -123,7 +120,7 @@ POST /t-api/openapi/v1/op/openapi/createFiatPayOutOrder
 
 > 200 Response
 
-The rate and amounts in this example only illustrate the format; rely on the actual response.
+The amounts in this example only illustrate the format; rely on the actual response.
 
 ```json
 {
@@ -139,24 +136,16 @@ The rate and amounts in this example only illustrate the format; rely on the act
     "executionStatus": "not_started",
     "fiatCurrency": "CNY",
     "fiatAmount": "100000",
-    "settlementCurrency": "USDT",
-    "merchantRate": "7.1000",
-    "merchantAmount": "14084.51",
-    "feeAmount": "14.09",
-    "totalDebitAmount": "14098.60",
-    "freezeSplit": [
-      { "network": "TRON", "amount": "14098.60" }
-    ],
+    "settlementCurrency": "CNY",
+    "feeAmount": "500.00",
+    "totalDebitAmount": "100500.00",
     "bankCode": "ICBC",
     "accountNo": "6222****2223",
     "createdAt": "2026-11-13T15:08:00+08:00",
-    "acceptDeadlineAt": "2026-11-13T16:08:00+08:00",
+    "acceptDeadlineAt": "2026-11-13T15:38:00+08:00",
     "paymentDeadlineAt": null,
-    "confirmationDeadlineAt": null,
     "serverTime": "2026-11-13T15:08:00+08:00",
     "paymentTimeout": false,
-    "confirmationTimeout": false,
-    "customerConfirmedAt": null,
     "confirmationSource": null,
     "completedAt": null,
     "failedAt": null,
@@ -186,7 +175,7 @@ Status code **200**
 
 #### FiatPayOutOrderVO Properties {#fiat-payout-order-vo}
 
-The successful create response, and every order returned by the details and list APIs, is this snapshot. On successful creation the status is `pending_accept` and the USDT is already frozen.
+The successful create response, and every order returned by the details and list APIs, is this snapshot. On successful creation the status is `pending_accept` and `totalDebitAmount` is already frozen in the fiat account.
 
 | Name | Type | Description |
 | ---------------------- | ------------------------ | -------------------------------------------------------------------------------- |
@@ -199,23 +188,17 @@ The successful create response, and every order returned by the details and list
 | executionStatus | string | Execution progress: `not_started` / `accepted` / `paid` |
 | fiatCurrency | string | `CNY` |
 | fiatAmount | string | CNY whole-number string, same as the request |
-| settlementCurrency | string | Always `USDT` |
-| merchantRate | string | Merchant settlement rate Rm, 4 decimals, meaning 1 USDT = Rm CNY |
-| merchantAmount | string | Payment amount X in USDT, 2 decimals |
-| feeAmount | string | Fee F in USDT, 2 decimals; `"0.00"` when there is no fee |
-| totalDebitAmount | string | USDT frozen for this order, equal to `merchantAmount + feeAmount`, 2 decimals |
-| freezeSplit | array[FreezeSplitItem] | Freeze breakdown; the `amount` values add up to `totalDebitAmount` |
+| settlementCurrency | string | Settlement currency: `CNY` for orders accepted after the launch; `USDT` for historical orders accepted before it, whose amounts keep their original snapshot and are not converted to CNY |
+| feeAmount | string | Pay-out fee F, 2 decimals, in `settlementCurrency`; `"0.00"` when there is no fee |
+| totalDebitAmount | string | Amount frozen and deducted on completion, equal to pay-out amount + fee (P + F), 2 decimals |
 | bankCode | string | Recipient bank code |
 | accountNo | string | Masked card number: first 4 + `****` + last 4 |
 | createdAt | string | Creation time |
-| acceptDeadlineAt | string | Acceptance deadline, 60 minutes after creation. If nobody accepts by then, the order is rejected and the funds released |
+| acceptDeadlineAt | string | Acceptance deadline, 30 minutes after creation (dispatch). If nobody accepts by then, the order is rejected and the funds released |
 | paymentDeadlineAt | string \| null | Payment deadline, set once a partner accepts: 30 minutes after acceptance |
-| confirmationDeadlineAt | string \| null | Confirmation deadline, set once the partner submits a valid payment: 30 minutes after submission |
 | serverTime | string | Server time when this snapshot was produced; use it for countdowns |
 | paymentTimeout | boolean | `true` once a payment timeout moved the order into an appeal |
-| confirmationTimeout | boolean | `true` once a confirmation timeout moved the order into an appeal |
-| customerConfirmedAt | string \| null | When the recipient confirmed receipt on the hosted page |
-| confirmationSource | string \| null | How the order completed: `merchant_portal` confirmed in the merchant portal / `platform_ruling` platform ruling. `merchant_api` is reserved and does not occur today |
+| confirmationSource | string \| null | How the order completed: `partner_payment` the partner completed the payment / `platform_ruling` platform ruling. `merchant_portal` and `merchant_api` only appear on historical orders completed before the launch |
 | completedAt | string \| null | Completion time |
 | failedAt | string \| null | Failure time |
 | rejectedAt | string \| null | Rejection time |
@@ -229,21 +212,14 @@ The successful create response, and every order returned by the details and list
 | appealRecords | array[AppealRecordItem] | Appeal records; an empty array on creation |
 | payments | array[PaymentItem] | Payment records; an empty array on creation |
 
-The response contains no partner rate, markup, spread or partner details.
-
-#### FreezeSplitItem Properties
-
-| Name | Type | Description |
-| ------- | ------ | -------------------------------------- |
-| network | string | Network, a chain identifier such as `TRON`, `ETH` or `BSC_BNB` |
-| amount | string | USDT frozen on that network, 2 decimals |
+The response contains no exchange rate, no USDT amount (except on historical orders), no partner fee and no partner details.
 
 #### PaymentItem Properties
 
 | Name | Type | Description |
 | ---------------- | ------------- | ------------------------------------------------------------------ |
 | paymentId | string | Payment record ID |
-| kind | string | `normal` payment / `late` late-reported payment |
+| kind | string | `normal` payment. `late` (late-reported payment) only appears on historical orders accepted before the launch |
 | bankTxnNo | string | Bank transaction number |
 | bankStatus | string | `processing` / `succeeded` / `returned` / `failed` |
 | paidAmount | string | Amount paid in CNY, 2 decimals |
@@ -258,9 +234,9 @@ The response contains no partner rate, markup, spread or partner details.
 | Name | Type | Description |
 | ---------- | ------------- | --------------------------------------------------------------------------------------- |
 | recordId | string | Record ID |
-| recordType | integer | `1` opened / `2` evidence / `3` late payment / `4` dispute appended / `5` customer feedback appended / `6` ruling |
-| party | string | Submitted by: `platform` / `merchant` / `partner` (collection partner) / `customer` (recipient) |
-| reasonCode | string | Reason code: same as `appealReasonCode` for the opening record, `not_received` / `amount_mismatch` for appended disputes, empty otherwise |
+| recordType | integer | `1` opened / `2` evidence / `6` ruling. `3` late payment, `4` dispute appended and `5` customer feedback appended only appear in historical appeals |
+| party | string | Submitted by: `platform` / `merchant` / `partner` (collection partner) / `customer` (recipient, feedback and materials from the hosted page) |
+| reasonCode | string | Reason code: same as `appealReasonCode` for the opening record; `not_received` / `amount_mismatch` for disputes appended in historical appeals; empty otherwise |
 | content | string | Description. Empty for ruling records |
 | fileIds | array[string] | Attachment file IDs. There is no download API yet |
 | createdAt | string | Submission time |
@@ -408,17 +384,15 @@ The body is `{ "eventType": "...", "data": { } }`. Fields without a value are om
 | eventType | Trigger | Status after | Extra fields |
 | -------------------------------------------- | ----------------------------------------- | ---------------------- | --------------------------------------------------------------------------------------------------------- |
 | `transaction.fiat.payout.accepted` | A partner accepted the order | `pending_payment` | `acceptedAt`, `paymentDeadlineAt` (30 minutes after acceptance) |
-| `transaction.fiat.payout.proof_submitted` | The partner submitted a payment matching the order amount | `pending_confirmation` | `proofSubmittedAt`, `confirmationDeadlineAt` (30 minutes after submission), `proofFileIds` |
-| `transaction.fiat.payout.customer_confirmed` | The recipient confirmed receipt on the hosted page | Unchanged | `customerConfirmedAt` |
-| `transaction.fiat.payout.appealed` | The order entered an appeal for the first time | `appealed` | `appealId`, `appealSource`, `appealReason`, `appealReasonCode`, `appealedAt` |
-| `transaction.fiat.payout.completed` | The merchant confirmed receipt in the merchant portal, or the platform ruled that the full amount arrived | `completed` | `settlementCurrency`, `merchantRate`, `merchantAmount`, `feeAmount`, `totalDebitAmount`, `confirmationSource`, `completedAt` |
-| `transaction.fiat.payout.failed` | The platform ruled a release | `failed` | `failReason`, `failedAt`, `settlementCurrency`, `releasedAmount`, `freezeSplit` |
-| `transaction.fiat.payout.rejected` | The partner rejected the order, or nobody accepted it in time | `rejected` | `rejectReason`, `rejectedAt`, `settlementCurrency`, `releasedAmount`, `freezeSplit` |
+| `transaction.fiat.payout.appealed` | The order entered an appeal: payment timeout, or a payment exception reported by the partner | `appealed` | `appealId`, `appealSource`, `appealReason`, `appealReasonCode`, `appealedAt` |
+| `transaction.fiat.payout.completed` | The partner submitted a payment for the full amount, or the platform ruled it completed; sent once settled | `completed` | `settlementCurrency`, `feeAmount`, `totalDebitAmount`, `confirmationSource`, `completedAt` |
+| `transaction.fiat.payout.failed` | The platform ruled a release | `failed` | `failReason`, `failedAt`, `settlementCurrency`, `releasedAmount` |
+| `transaction.fiat.payout.rejected` | The partner rejected the order, or nobody accepted it in time | `rejected` | `rejectReason`, `rejectedAt`, `settlementCurrency`, `releasedAmount` |
 
 - **Creation**: a successful creation sends no event; rely on the create response.
-- **Mismatched payment**: if the partner's payment does not match the order amount, the order goes straight into an appeal (`appealSource = partner`) and `appealed` is sent instead of `proof_submitted`.
-- **During an appeal**: further disputes, evidence or payments on an order that is already in an appeal do not send `appealed` again.
-- **Released amount**: `releasedAmount` is the USDT released, equal to the `totalDebitAmount` frozen at creation; `freezeSplit` breaks it down by network.
+- **Removed events**: `proof_submitted` and `customer_confirmed` are no longer sent; a payment for the full amount sends `completed` directly. Raising, adding materials to and closing a post-completion appeal send no events.
+- **During an appeal**: further materials on an order that is already in an appeal, including feedback from the recipient on the hosted page, do not send `appealed` again.
+- **Released amount**: `releasedAmount` is the CNY released, equal to the `totalDebitAmount` (P + F) frozen at creation.
 - **Ordering**: callbacks may arrive out of order. Use `statusVersion` to discard notifications older than your local state, and call the query API when in doubt.
 
 ```json
@@ -431,15 +405,13 @@ The body is `{ "eventType": "...", "data": { } }`. Fields without a value are om
     "merchantOrderNo": "B20261113000123",
     "userId": "U10023841",
     "status": "completed",
-    "statusVersion": 4,
+    "statusVersion": 3,
     "fiatCurrency": "CNY",
     "fiatAmount": "100000",
-    "settlementCurrency": "USDT",
-    "merchantRate": "7.1000",
-    "merchantAmount": "14084.51",
-    "feeAmount": "14.09",
-    "totalDebitAmount": "14098.60",
-    "confirmationSource": "merchant_portal",
+    "settlementCurrency": "CNY",
+    "feeAmount": "500.00",
+    "totalDebitAmount": "100500.00",
+    "confirmationSource": "partner_payment",
     "completedAt": "2026-11-13T16:20:05+08:00"
   }
 }
@@ -455,27 +427,27 @@ The body is `{ "eventType": "...", "data": { } }`. Fields without a value are om
 | ---------------------- | -- | -------------------------------------- |
 | `pending_accept` | | Pending acceptance; the status right after a successful creation |
 | `pending_payment` | | Accepted by a partner, waiting for payment |
-| `pending_confirmation` | | The partner submitted a valid payment, waiting for the merchant to confirm |
-| `appealed` | | Timeout, amount mismatch or dispute; waiting for a platform ruling |
-| `completed` | Yes | Confirmed by the merchant or ruled as fully paid; the frozen USDT has been deducted |
+| `appealed` | | Payment timeout or partner payment exception; waiting for a platform ruling |
+| `completed` | Yes | The partner completed the payment or the platform ruled it completed; the frozen CNY has been deducted |
 | `failed` | Yes | Released by a platform ruling |
-| `rejected` | Yes | Rejected by the partner or not accepted in time; the frozen USDT has been released |
+| `rejected` | Yes | Rejected by the partner or not accepted in time; the frozen CNY has been released |
+
+`pending_confirmation` (pending confirmation) is no longer produced and only appears on historical orders.
 
 #### appealSource
 
 | Value | Meaning |
 | ----------------- | -------------- |
 | `timeout` | Payment timeout, raised by the system |
-| `confirm_timeout` | Confirmation timeout, raised by the system |
-| `merchant` | Dispute submitted by the merchant |
 | `partner` | Payment exception reported by the partner |
-| `customer` | Feedback from the recipient |
+
+`confirm_timeout` (confirmation timeout), `merchant` (merchant dispute) and `customer` (recipient feedback) only appear in historical appeals.
 
 #### appealReasonCode
 
 | Source | Values |
 | ------------------ | ---------------------------------------------------------------------------------------------------- |
-| `merchant` dispute | `not_received` / `amount_mismatch` |
+| `merchant` dispute (historical appeals only) | `not_received` / `amount_mismatch` |
 | `partner` payment exception | `underpaid` / `overpaid` / `split_payment` / `bank_processing` / `returned` / `wrong_account` / `other` |
 | Other sources | Empty |
 
@@ -534,11 +506,11 @@ All three APIs check these before any business logic, in this order: missing sig
 | `500105102` | ID number format mismatch, or an empty `returnUrl`. Also returned by the queries when the order number is not exactly one of two, the page or time is invalid, or a status is not recognized. `{0}` and `{1}` are replaced by the field name and the reason | 参数 {0} 不合法：{1} | Invalid parameter {0}: {1} |
 | `500105103` | The recipient account name does not match the KYC name, or the name is empty after normalization | 收款账户名须与收款人 KYC 姓名一致 | The recipient account name must match the KYC name of the recipient. |
 | `500105104` | The amount is a whole number but outside the platform range | 代付金额需为 {0} - {1} CNY 之间的整数 | The pay-out amount must be a whole number between {0} and {1} CNY. |
-| `500105105` | The same ID already has a pay-out in progress with any merchant | 该客户有一笔代付订单正在处理中，请完成后再发起。 | This customer already has a pay-out order in progress. Please try again after it is completed. |
+| `500105105` | The same ID already has an Open API pay-out in progress (pending acceptance, pending payment or appealed) with any merchant | 该客户有一笔代付订单正在处理中，请完成后再发起。 | This customer already has a pay-out order in progress. Please try again after it is completed. |
 | `500105106` | `bankCode` is not in [**Bank codes**](#banks) | 不支持的收款银行 | The recipient bank is not supported. |
-| `500105107` | No pay-out channel can take this amount and bank right now, including channels outside their service window or less than 60 minutes before it ends | 当前没有可用的代付通道，请稍后再试。 | No pay-out channel is available right now. Please try again later. |
+| `500105107` | The collection partner designated for the merchant is unavailable (account not enabled, fiat pay-out switched off, pay-out acceptance paused or no pay-out partner fee configured), or it has no pay-out channel that can take this amount and bank right now, including channels outside their service window or less than 60 minutes before it ends | 当前没有可用的代付通道，请稍后再试。 | No pay-out channel is available right now. Please try again later. |
 | `500105108` | The channel's quota for the current window is used up | 代付通道额度不足，请稍后再试。 | The pay-out channel limit has been reached. Please try again later. |
-| `500105109` | The merchant's available USDT cannot cover `X + F`, or the merchant has no USDT account or balance record yet | 账户可用余额不足 | Insufficient available balance. |
+| `500105109` | The available CNY in the merchant's fiat account (balance − frozen) cannot cover `P + F`; the token account balance is not considered | 法币账户 CNY 可用余额不足 | Insufficient CNY available balance in the fiat account. |
 | `500105110` | The parameters differ from the first request with the same `merchantOrderNo` | 同一请求标识的参数与首次请求不一致 | The request parameters do not match the first request with the same identifier. |
 | `500105111` | Another request with the same `merchantOrderNo` is in progress | 请求处理中，请稍后查询 | The request is being processed. Please query the result later. |
 | `500105115` | The queried order does not exist or belongs to another merchant | 无权访问该资源 | You do not have access to this resource. |
@@ -579,17 +551,12 @@ The create reasons are English and the query reasons are Chinese, and neither fo
 ### Amounts and Validation {#rules}
 
 - **Amount range**: an inclusive range configured by the platform, 1000–100000 CNY by default. `minAmount` and `maxAmount` in a `500105104` response are authoritative.
-- **Settlement**: the rate and fee are locked at creation and shown in the successful response. Do not compute a different rate on the page you show to users.
-  - Merchant settlement rate Rm = partner rate Rc × (1 − spread), 4 decimals, truncated.
-  - Payment amount X = pay-out amount ÷ Rm, rounded up to the cent.
-  - Fee F: the configured USDT amount for a fixed fee, or X × fee rate rounded up to the cent for a percentage fee.
-  - Frozen amount = X + F.
-- **Example**: 100,000 CNY, Rc 7.2000, spread 1%, fee 0.1% → Rm `7.1280`, X `14029.19`, F `14.03`, frozen `14043.22`.
-- **Freeze split**:
-  - Funds are taken from the TRON network's available balance first, then from the other networks in descending order of available balance, ties broken by network identifier.
-  - Balances are truncated to 2 decimals before the calculation.
-  - If the total is not enough, `500105109` is returned; no order is created and nothing is partially frozen.
-- **Cross-merchant duplicate check**: while the same ID type + normalized ID number has an unfinished pay-out (pending acceptance, pending payment, pending confirmation or appealed) with any merchant, no new one can be placed; `500105105` is returned.
+- **Fee**: calculated on the order amount P and written into the order snapshot at acceptance; later configuration changes do not recalculate it. The order uses no exchange rate and produces no USDT amount.
+  - Percentage fee: F = P × fee rate, rounded up to 2 decimals; fixed fee: F is the configured CNY amount.
+  - Frozen amount = amount deducted on completion = P + F.
+- **Example**: 100,000 CNY with a 0.5% pay-out fee → F `500.00`, frozen `100500.00` CNY; 1,001 CNY at 0.33% → F `3.31`.
+- **Freezing**: P + F is frozen in one go from the available CNY in the fiat account. If it is not enough, `500105109` is returned; no order is created and nothing is partially frozen. Open API orders, batch pay-outs from the merchant portal and exchange-out share the same available balance.
+- **Customer in-flight limit**: while the same ID type + normalized ID number has an unfinished Open API pay-out (pending acceptance, pending payment or appealed) with any merchant, no new one can be placed; `500105105` is returned. Orders generated by batch pay-out in the merchant portal do not count.
 - **Case sensitivity**: `bankCode`, `fiatCurrency`, `idType` and the list `status` values are case-sensitive, and `returnUrl` must start with lowercase `https://`.
 - **Validation order**:
   - Signature → IP whitelist → scope → field format (`500100000`) → rate limit (`429100000`) → idempotent replay.
@@ -597,7 +564,7 @@ The create reasons are English and the query reasons are Chinese, and neither fo
 - **Hosted page**:
   - `lang=en` shows English and `lang=zh` shows Chinese; without it the page keeps the recipient's last choice, Chinese by default.
   - The page refreshes every 5 seconds.
-  - Pending acceptance and pending payment both show as "pending payment"; rejected shows as failed (not accepted); after the recipient confirms receipt it shows "awaiting merchant confirmation".
+  - Pending acceptance and pending payment both show as "pending payment"; rejected shows as failed (not accepted). The hosted page offers no receipt confirmation.
   - The countdown follows the deadline of the current stage.
   - The recipient can report a problem only once.
   - With a `returnUrl`, the "Return to merchant" button is shown in every state.
