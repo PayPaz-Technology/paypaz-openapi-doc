@@ -148,7 +148,7 @@
     <tr><td>country</td><td>string</td><td>true</td><td><code>CN</code> / <code>HK</code> / <code>MO</code> / <code>TW</code></td><td>国家或地区</td><td>区分大小写</td></tr>
     <tr><td>ethnicity</td><td>string</td><td>false</td><td><code>01</code>–<code>56</code></td><td>民族</td><td>GB/T 3304 两位编码。不传则不会分到设置了民族条件的收款卡</td></tr>
     <tr><td>dateOfBirth</td><td>string</td><td>false</td><td><code>YYYY-MM-DD</code></td><td>出生日期</td><td>按 Asia/Shanghai 的当天校验，不能晚于当天。不传则不会分到设置了年龄条件的收款卡</td></tr>
-    <tr><td>birthPlace</td><td>string</td><td>false</td><td>31 个省级编码</td><td>出生地</td><td>GB/T 2260 省级 6 位码，只接受中国大陆 31 个省级行政区，见<a href="#birth-place"><strong>出生地 birthPlace</strong></a>。不传则不会分到设置了出生地条件的收款卡</td></tr>
+    <tr><td>birthPlace</td><td>string</td><td>见说明</td><td>31 个省级编码</td><td>出生地</td><td>GB/T 2260 省级 6 位码，只接受中国大陆 31 个省级行政区，见<a href="#birth-place"><strong>出生地 birthPlace</strong></a>。上线后新开通法币代收的商户必传；上线前已开通的商户有 1 个月过渡期，期间可不传，过渡期结束后改为必传。不传则不会分到设置了出生地条件的收款卡</td></tr>
   </tbody>
 </table>
 <ul><li><code>name</code>、<code>idNo</code>、<code>userId</code> 的 64 位上限按去空格前的原文计算。</li><li>枚举、日期、URL、长度不合法时返回参数错误 <code>500100000</code>，<code>msg</code> 指出字段，见<a href="#invalid-params"><strong>参数不合法</strong></a>。</li><li>金额不是整数、不在区间内或无法解析时，返回场景⑥ <code>500105052</code>。</li></ul>
@@ -505,6 +505,7 @@
     <tr><td>创建</td><td><code>customer.dateOfBirth must be YYYY-MM-DD</code></td><td>出生日期格式不对，或不是合法日期</td></tr>
     <tr><td>创建</td><td><code>customer.dateOfBirth must not be after today</code></td><td>出生日期晚于 Asia/Shanghai 的当天</td></tr>
     <tr><td>创建</td><td><code>customer.birthPlace must be a mainland China province code (GB/T 2260)</code></td><td>出生地不在<a href="#birth-place"><strong>出生地 birthPlace</strong></a>的 31 个编码内</td></tr>
+    <tr><td>创建</td><td><code>customer.birthPlace must not be blank</code></td><td>该商户已要求必传出生地，但请求未传</td></tr>
     <tr><td>创建</td><td><code>returnUrl must not be blank</code></td><td>返回地址为空</td></tr>
     <tr><td>创建</td><td><code>returnUrl length must be at most 1024</code></td><td>返回地址超过 1024</td></tr>
     <tr><td>创建</td><td><code>returnUrl must start with http:// or https://</code></td><td>返回地址不是 http(s) URL</td></tr>

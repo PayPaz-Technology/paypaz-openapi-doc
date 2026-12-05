@@ -99,7 +99,7 @@ POST /t-api/openapi/v1/op/openapi/createFiatPayInOrder
 | country     | string | true  | `CN` / `HK` / `MO` / `TW`      | 国家或地区 | 区分大小写                                                    |
 | ethnicity   | string | false | `01`–`56`                      | 民族    | GB/T 3304 两位编码。不传则不会分到设置了民族条件的收款卡                        |
 | dateOfBirth | string | false | `YYYY-MM-DD`                   | 出生日期  | 按 Asia/Shanghai 的当天校验，不能晚于当天。不传则不会分到设置了年龄条件的收款卡             |
-| birthPlace  | string | false | 31 个省级编码                       | 出生地   | GB/T 2260 省级 6 位码，只接受中国大陆 31 个省级行政区，见[**出生地 birthPlace**](#birth-place)。不传则不会分到设置了出生地条件的收款卡 |
+| birthPlace  | string | 见说明 | 31 个省级编码                       | 出生地   | GB/T 2260 省级 6 位码，只接受中国大陆 31 个省级行政区，见[**出生地 birthPlace**](#birth-place)。上线后新开通法币代收的商户必传；上线前已开通的商户有 1 个月过渡期，期间可不传，过渡期结束后改为必传。不传则不会分到设置了出生地条件的收款卡 |
 
 - `name`、`idNo`、`userId` 的 64 位上限按去空格前的原文计算。
 - 枚举、日期、URL、长度不合法时返回参数错误 `500100000`，`msg` 指出字段，见[**参数不合法**](#invalid-params)。
@@ -547,6 +547,7 @@ POST /t-api/openapi/v1/op/openapi/fiatPayInOrders
 | 创建 | `customer.dateOfBirth must be YYYY-MM-DD`                            | 出生日期格式不对，或不是合法日期                           |
 | 创建 | `customer.dateOfBirth must not be after today`                       | 出生日期晚于 Asia/Shanghai 的当天                   |
 | 创建 | `customer.birthPlace must be a mainland China province code (GB/T 2260)` | 出生地不在[**出生地 birthPlace**](#birth-place)的 31 个编码内 |
+| 创建 | `customer.birthPlace must not be blank`                              | 该商户已要求必传出生地，但请求未传                          |
 | 创建 | `returnUrl must not be blank`                                        | 返回地址为空                                     |
 | 创建 | `returnUrl length must be at most 1024`                              | 返回地址超过 1024                                |
 | 创建 | `returnUrl must start with http:// or https://`                      | 返回地址不是 http(s) URL                         |

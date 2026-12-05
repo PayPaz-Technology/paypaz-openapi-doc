@@ -99,7 +99,7 @@ POST /t-api/openapi/v1/op/openapi/createFiatPayInOrder
 | country | string | true | `CN` / `HK` / `MO` / `TW` | Case-sensitive |
 | ethnicity | string | false | `01`–`56` | GB/T 3304 two-digit code. If omitted, the order is never assigned to a card with an ethnicity condition |
 | dateOfBirth | string | false | `YYYY-MM-DD` | Must not be later than today in Asia/Shanghai. If omitted, the order is never assigned to a card with an age condition |
-| birthPlace | string | false | 31 province codes | GB/T 2260 province-level 6-digit code; only the 31 provincial divisions of mainland China are accepted, see [**birthPlace**](#birth-place). If omitted, the order is never assigned to a card with a place-of-birth condition |
+| birthPlace | string | see description | 31 province codes | GB/T 2260 province-level 6-digit code; only the 31 provincial divisions of mainland China are accepted, see [**birthPlace**](#birth-place). Required for merchants that enable Fiat Pay-in after this release. Merchants enabled before the release have a one-month transition period in which it may be omitted; after that it becomes required. If omitted, the order is never assigned to a card with a place-of-birth condition |
 
 - The 64-character limits on `name`, `idNo` and `userId` apply to the raw value before trimming.
 - An invalid enum, date, URL or length returns `500100000` with the field named in `msg`; see [**Invalid parameters**](#invalid-params).
@@ -545,6 +545,7 @@ All three APIs check these before any business logic, in this order: missing sig
 | Create | `customer.dateOfBirth must be YYYY-MM-DD` | Wrong date format, or not a real date |
 | Create | `customer.dateOfBirth must not be after today` | Date of birth is later than today in Asia/Shanghai |
 | Create | `customer.birthPlace must be a mainland China province code (GB/T 2260)` | Place of birth is not one of the 31 codes in [**birthPlace**](#birth-place) |
+| Create | `customer.birthPlace must not be blank` | Place of birth is required for this merchant but was not sent |
 | Create | `returnUrl must not be blank` | Return URL is empty |
 | Create | `returnUrl length must be at most 1024` | Return URL exceeds 1024 characters |
 | Create | `returnUrl must start with http:// or https://` | Return URL is not an http(s) URL |
