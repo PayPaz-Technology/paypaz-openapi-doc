@@ -209,7 +209,7 @@ POST /t-api/openapi/v1/op/openapi/createFiatPayOutOrder
 | appealSource           | string \| null           | 申诉来源，见[**订单状态与枚举**](#status)                                                     |
 | appealReason           | string \| null           | 发起方填写的申诉说明原文；系统转入的申诉为空                                                          |
 | appealReasonCode       | string \| null           | 申诉原因代码，见[**订单状态与枚举**](#status)                                                   |
-| appealRecords          | array[AppealRecordItem]  | 申诉记录，建单时为空数组                                                                    |
+| appealRecords          | array[AppealRecordItem]  | 订单处理中申诉的记录，只含商户本方提交的条目，建单时为空数组。收款服务商、收款用户与平台的条目不返回，裁定结果以订单 `status`、`confirmationSource`、`failReason` 为准 |
 | payments               | array[PaymentItem]       | 付款记录，建单时为空数组                                                                    |
 
 响应不含汇率、任何 USDT 金额（上线前的历史订单除外）、收款服务商手续费和收款服务商信息。
@@ -234,10 +234,10 @@ POST /t-api/openapi/v1/op/openapi/createFiatPayOutOrder
 | 名称         | 类型            | 说明                                                                                      |
 | ---------- | ------------- | --------------------------------------------------------------------------------------- |
 | recordId   | string        | 记录 ID                                                                                   |
-| recordType | integer       | `1` 发起 / `2` 补充材料 / `6` 裁定。`3` 补报付款、`4` 异议追加、`5` 客户反馈追加只出现在上线前的历史申诉                |
-| party      | string        | 提交方：`platform` 平台 / `merchant` 商户 / `partner` 收款服务商 / `customer` 收款用户（托管页提交的反馈与材料） |
+| recordType | integer       | `2` 补充材料。`1` 发起、`4` 异议追加只出现在上线前商户发起的历史申诉 |
+| party      | string        | 提交方，固定为 `merchant`（商户） |
 | reasonCode | string        | 原因代码：发起记录同 `appealReasonCode`；历史申诉的异议追加为 `not_received` / `amount_mismatch`；其余为空         |
-| content    | string        | 说明内容。裁定记录的内容为空                                                                         |
+| content    | string        | 说明内容 |
 | fileIds    | array[string] | 附件文件 ID。目前不提供下载接口                                                                     |
 | createdAt  | string        | 提交时间                                                                                  |
 

@@ -209,7 +209,7 @@ The successful create response, and every order returned by the details and list
 | appealSource | string \| null | Appeal source, see [**Status and enums**](#status) |
 | appealReason | string \| null | Appeal description as written by the party that raised it; empty for system-raised appeals |
 | appealReasonCode | string \| null | Appeal reason code, see [**Status and enums**](#status) |
-| appealRecords | array[AppealRecordItem] | Appeal records; an empty array on creation |
+| appealRecords | array[AppealRecordItem] | Records of the appeal raised while the order is in progress. Only entries submitted by the merchant itself are returned; an empty array on creation. Entries from the collection partner, the recipient and the platform are not returned; use the order `status`, `confirmationSource` and `failReason` for the ruling outcome |
 | payments | array[PaymentItem] | Payment records; an empty array on creation |
 
 The response contains no exchange rate, no USDT amount (except on historical orders), no partner fee and no partner details.
@@ -234,10 +234,10 @@ The response contains no exchange rate, no USDT amount (except on historical ord
 | Name | Type | Description |
 | ---------- | ------------- | --------------------------------------------------------------------------------------- |
 | recordId | string | Record ID |
-| recordType | integer | `1` opened / `2` evidence / `6` ruling. `3` late payment, `4` dispute appended and `5` customer feedback appended only appear in historical appeals |
-| party | string | Submitted by: `platform` / `merchant` / `partner` (collection partner) / `customer` (recipient, feedback and materials from the hosted page) |
+| recordType | integer | `2` evidence. `1` opened and `4` dispute appended only appear in historical appeals raised by the merchant |
+| party | string | Submitted by; always `merchant` |
 | reasonCode | string | Reason code: same as `appealReasonCode` for the opening record; `not_received` / `amount_mismatch` for disputes appended in historical appeals; empty otherwise |
-| content | string | Description. Empty for ruling records |
+| content | string | Description |
 | fileIds | array[string] | Attachment file IDs. There is no download API yet |
 | createdAt | string | Submission time |
 

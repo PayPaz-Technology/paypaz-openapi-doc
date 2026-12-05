@@ -248,7 +248,7 @@
     <tr><td>appealSource</td><td>string | null</td><td>申诉来源，见<a href="#status"><strong>订单状态与枚举</strong></a></td></tr>
     <tr><td>appealReason</td><td>string | null</td><td>发起方填写的申诉说明原文；系统转入的申诉为空</td></tr>
     <tr><td>appealReasonCode</td><td>string | null</td><td>申诉原因代码，见<a href="#status"><strong>订单状态与枚举</strong></a></td></tr>
-    <tr><td>appealRecords</td><td>array[AppealRecordItem]</td><td>申诉记录，建单时为空数组</td></tr>
+    <tr><td>appealRecords</td><td>array[AppealRecordItem]</td><td>订单处理中申诉的记录，只含商户本方提交的条目，建单时为空数组。收款服务商、收款用户与平台的条目不返回，裁定结果以订单 <code>status</code>、<code>confirmationSource</code>、<code>failReason</code> 为准</td></tr>
     <tr><td>payments</td><td>array[PaymentItem]</td><td>付款记录，建单时为空数组</td></tr>
   </tbody>
 </table>
@@ -274,10 +274,10 @@
   <thead><tr><th>名称</th><th>类型</th><th>说明</th></tr></thead>
   <tbody>
     <tr><td>recordId</td><td>string</td><td>记录 ID</td></tr>
-    <tr><td>recordType</td><td>integer</td><td><code>1</code> 发起 / <code>2</code> 补充材料 / <code>6</code> 裁定。<code>3</code> 补报付款、<code>4</code> 异议追加、<code>5</code> 客户反馈追加只出现在上线前的历史申诉</td></tr>
-    <tr><td>party</td><td>string</td><td>提交方：<code>platform</code> 平台 / <code>merchant</code> 商户 / <code>partner</code> 收款服务商 / <code>customer</code> 收款用户（托管页提交的反馈与材料）</td></tr>
+    <tr><td>recordType</td><td>integer</td><td><code>2</code> 补充材料。<code>1</code> 发起、<code>4</code> 异议追加只出现在上线前商户发起的历史申诉</td></tr>
+    <tr><td>party</td><td>string</td><td>提交方，固定为 <code>merchant</code>（商户）</td></tr>
     <tr><td>reasonCode</td><td>string</td><td>原因代码：发起记录同 <code>appealReasonCode</code>；历史申诉的异议追加为 <code>not_received</code> / <code>amount_mismatch</code>；其余为空</td></tr>
-    <tr><td>content</td><td>string</td><td>说明内容。裁定记录的内容为空</td></tr>
+    <tr><td>content</td><td>string</td><td>说明内容</td></tr>
     <tr><td>fileIds</td><td>array[string]</td><td>附件文件 ID。目前不提供下载接口</td></tr>
     <tr><td>createdAt</td><td>string</td><td>提交时间</td></tr>
   </tbody>
