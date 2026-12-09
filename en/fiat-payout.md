@@ -455,7 +455,11 @@ The body is `{ "eventType": "...", "data": { } }`. Fields without a value are om
 
 ### Bank Codes {#banks}
 
-Use a code from the table below for `recipient.bankCode`. A code not in the table returns `500105106`; a code in the table with no pay-out channel currently supporting that bank returns `500105107`.
+Use a bank code that PayPaz currently supports for `recipient.bankCode`. The platform maintains the supported banks and may add or disable banks, so **the bank list in the merchant portal is authoritative**: when you start a batch pay-out under "Fiat Pay-in/Pay-out › Batch Pay-out", click "View Bank Codes" to view, search and download the currently supported banks and codes. Do not hard-code the bank list in your system; check it against the portal list regularly.
+
+A code that is not in the current list (including a disabled bank) returns `500105106`; a code in the list with no pay-out channel currently supporting that bank returns `500105107`.
+
+The table below is the bank list at the time this document was updated, for reference only:
 
 | Code | Bank | Code | Bank |
 | ------- | -------- | ------ | -------- |
@@ -507,7 +511,7 @@ All three APIs check these before any business logic, in this order: missing sig
 | `500105103` | The recipient account name does not match the KYC name, or the name is empty after normalization | 收款账户名须与收款人 KYC 姓名一致 | The recipient account name must match the KYC name of the recipient. |
 | `500105104` | The amount is a whole number but outside the platform range | 代付金额需为 {0} - {1} CNY 之间的整数 | The pay-out amount must be a whole number between {0} and {1} CNY. |
 | `500105105` | The same ID already has an Open API pay-out in progress (pending acceptance, pending payment or appealed) with any merchant | 该客户有一笔代付订单正在处理中，请完成后再发起。 | This customer already has a pay-out order in progress. Please try again after it is completed. |
-| `500105106` | `bankCode` is not in [**Bank codes**](#banks) | 不支持的收款银行 | The recipient bank is not supported. |
+| `500105106` | `bankCode` is not in the current [**Bank codes**](#banks) list, including a disabled bank | 不支持的收款银行 | The recipient bank is not supported. |
 | `500105107` | The collection partner designated for the merchant is unavailable (account not enabled, fiat pay-out switched off, pay-out acceptance paused or no pay-out partner fee configured), or it has no pay-out channel that can take this amount and bank right now, including channels outside their service window or less than 60 minutes before it ends | 当前没有可用的代付通道，请稍后再试。 | No pay-out channel is available right now. Please try again later. |
 | `500105108` | The channel's quota for the current window is used up | 代付通道额度不足，请稍后再试。 | The pay-out channel limit has been reached. Please try again later. |
 | `500105109` | The available CNY in the merchant's fiat account (balance − frozen) cannot cover `P + F`; the token account balance is not considered | 法币账户 CNY 可用余额不足 | Insufficient CNY available balance in the fiat account. |

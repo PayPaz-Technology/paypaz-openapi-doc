@@ -455,7 +455,11 @@ POST /t-api/openapi/v1/op/openapi/fiatPayOutOrders
 
 ### 银行代码 {#banks}
 
-`recipient.bankCode` 取下表代码。不在表内返回 `500105106`；在表内但当前没有支持该银行的代付通道，返回 `500105107`。
+`recipient.bankCode` 取 PayPaz 当前支持的银行代码。支持的银行由平台维护，可能新增或停用，**以商户后台的银行列表为准**：在「法币收款/付款 › 批量付款」发起批量付款时点击「查看银行编码」，可查看、搜索并下载当前支持的银行及编码。请勿在系统里写死银行列表，建议定期与后台列表核对。
+
+不在当前列表内的代码（含已停用的银行）返回 `500105106`；在列表内但当前没有支持该银行的代付通道，返回 `500105107`。
+
+下表是本文档更新时的银行列表，仅供参考：
 
 | 代码      | 银行       | 代码     | 银行       |
 | ------- | -------- | ------ | -------- |
@@ -507,7 +511,7 @@ POST /t-api/openapi/v1/op/openapi/fiatPayOutOrders
 | `500105103` | 收款账户名与 KYC 姓名不一致，或姓名规范化后为空                                                            | 收款账户名须与收款人 KYC 姓名一致                 | The recipient account name must match the KYC name of the recipient.                               |
 | `500105104` | 金额是整数，但不在平台区间内                                                                         | 代付金额需为 {0} - {1} CNY 之间的整数           | The pay-out amount must be a whole number between {0} and {1} CNY.                                 |
 | `500105105` | 同一证件在任意商户下已有进行中（待接单、待付款、申诉中）的 Open API 代付                                                     | 该客户有一笔代付订单正在处理中，请完成后再发起。            | This customer already has a pay-out order in progress. Please try again after it is completed.     |
-| `500105106` | `bankCode` 不在[**银行代码**](#banks)表内                                                     | 不支持的收款银行                            | The recipient bank is not supported.                                                               |
+| `500105106` | `bankCode` 不在当前[**银行代码**](#banks)列表内，含已停用的银行                                               | 不支持的收款银行                            | The recipient bank is not supported.                                                               |
 | `500105107` | 商户指定的收款服务商不可用（账号未启用、法币代付开关关闭、暂停代付接单或未配置代付服务商手续费），或其名下没有可接这笔金额和银行的代付通道，包括通道不在服务时间、或距服务结束不足 60 分钟 | 当前没有可用的代付通道，请稍后再试。                  | No pay-out channel is available right now. Please try again later.                                 |
 | `500105108` | 通道本时段额度不足                                                                              | 代付通道额度不足，请稍后再试。                     | The pay-out channel limit has been reached. Please try again later.                                |
 | `500105109` | 商户法币账户 CNY 可用余额（余额 − 冻结）不足以冻结 `P + F`；代币账户余额不参与                                           | 法币账户 CNY 可用余额不足                     | Insufficient CNY available balance in the fiat account.                                            |
