@@ -199,7 +199,7 @@
     <tr><td>feeAmount</td><td>string</td><td><code>SUCCEEDED</code></td><td>代收手续费，两位小数，币种同 <code>settlementCurrency</code>。为 0 时返回 <code>"0.00"</code></td></tr>
     <tr><td>netCreditAmount</td><td>string</td><td><code>SUCCEEDED</code></td><td>净入账，两位小数。CNY 订单为 <code>fiatAmount − feeAmount</code>；USDT 历史订单为原入账 USDT 减手续费</td></tr>
     <tr><td>completedAt</td><td>string</td><td><code>SUCCEEDED</code></td><td>确认收款或裁定生效的时间</td></tr>
-    <tr><td>refundAmount</td><td>string</td><td><code>REFUNDED</code>（仅历史订单）</td><td>上线前已退款的历史订单可能带当时记录的退款金额 CNY；平台不再记录退款金额，上线后的订单不返回此字段</td></tr>
+    <tr><td>refundAmount</td><td>string</td><td><code>REFUNDED</code></td><td>退款金额 CNY，两位小数。上线后的订单按全额退款处理，等于 <code>fiatAmount</code>；上线前已退款的历史订单为当时记录的退款金额</td></tr>
     <tr><td>refundedAt</td><td>string</td><td><code>REFUNDED</code></td><td>运营裁定已退款的时间</td></tr>
     <tr><td>failReason</td><td>string</td><td><code>FAILED</code></td><td><code>USER_NOT_PAID</code> / <code>FORGED_PROOF</code> / <code>WRONG_ACCOUNT</code> / <code>OTHER</code></td></tr>
     <tr><td>failedAt</td><td>string</td><td><code>FAILED</code></td><td>失败时间</td></tr>
@@ -341,7 +341,7 @@
     <tr><td><code>transaction.fiat.payin.proof_submitted</code></td><td>用户提交凭证，进入待核验</td><td><code>proofSubmittedAt</code></td></tr>
     <tr><td><code>transaction.fiat.payin.appealed</code></td><td>进入申诉中（收款服务商或商户发起）</td><td><code>appealType</code>、<code>appealedAt</code></td></tr>
     <tr><td><code>transaction.fiat.payin.completed</code></td><td>确认收款，或裁定「无异常 / 资金已到账」后自动结算</td><td><code>settlementCurrency</code>、<code>feeAmount</code>、<code>netCreditAmount</code>、<code>completedAt</code></td></tr>
-    <tr><td><code>transaction.fiat.payin.refunded</code></td><td>运营裁定已退款</td><td><code>refundedAt</code></td></tr>
+    <tr><td><code>transaction.fiat.payin.refunded</code></td><td>运营裁定已退款</td><td><code>refundAmount</code>、<code>refundedAt</code></td></tr>
     <tr><td><code>transaction.fiat.payin.cancelled</code></td><td>运营在管理系统取消待付款订单</td><td><code>cancelReason</code>、<code>cancelledAt</code></td></tr>
     <tr><td><code>transaction.fiat.payin.failed</code></td><td>裁定资金未到账</td><td><code>failReason</code>、<code>failedAt</code></td></tr>
   </tbody>

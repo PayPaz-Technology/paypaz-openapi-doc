@@ -157,7 +157,7 @@ Create, single-order query and paged query all return this structure. Fields for
 | feeAmount | string | `SUCCEEDED` | Pay-in fee, 2 decimals, in `settlementCurrency`; `"0.00"` when there is no fee |
 | netCreditAmount | string | `SUCCEEDED` | Net credit, 2 decimals: `fiatAmount − feeAmount` for CNY orders; the original USDT credit minus the fee for historical USDT orders |
 | completedAt | string | `SUCCEEDED` | When the collection was confirmed or the ruling took effect |
-| refundAmount | string | `REFUNDED` (historical orders only) | Historical orders refunded before the launch may carry the refund amount recorded then, in CNY. The platform no longer records refund amounts, so orders created after the launch never return it |
+| refundAmount | string | `REFUNDED` | Refund amount in CNY, 2 decimals. Orders created after the launch are refunded in full, so it equals `fiatAmount`; historical orders refunded before the launch carry the refund amount recorded then |
 | refundedAt | string | `REFUNDED` | When operations ruled the order refunded |
 | failReason | string | `FAILED` | `USER_NOT_PAID` / `FORGED_PROOF` / `WRONG_ACCOUNT` / `OTHER` |
 | failedAt | string | `FAILED` | Failure time |
@@ -365,7 +365,7 @@ The body has only `eventType` and `data`. The common fields of `data` are `order
 | `transaction.fiat.payin.proof_submitted` | The user submitted the proof; the order is verifying | `proofSubmittedAt` |
 | `transaction.fiat.payin.appealed` | The order entered an appeal (raised by the partner or the merchant) | `appealType`, `appealedAt` |
 | `transaction.fiat.payin.completed` | Collection confirmed, or settled automatically after a "no abnormality / funds arrived" ruling | `settlementCurrency`, `feeAmount`, `netCreditAmount`, `completedAt` |
-| `transaction.fiat.payin.refunded` | Operations ruled the order refunded | `refundedAt` |
+| `transaction.fiat.payin.refunded` | Operations ruled the order refunded | `refundAmount`, `refundedAt` |
 | `transaction.fiat.payin.cancelled` | Operations cancelled a pending-payment order in the operations console | `cancelReason`, `cancelledAt` |
 | `transaction.fiat.payin.failed` | Ruled that the funds did not arrive | `failReason`, `failedAt` |
 

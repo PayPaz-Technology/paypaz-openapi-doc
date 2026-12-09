@@ -159,7 +159,7 @@ _响应信息主体_
 | feeAmount         | string | `SUCCEEDED`           | 代收手续费，两位小数，币种同 `settlementCurrency`。为 0 时返回 `"0.00"`                                       |
 | netCreditAmount   | string | `SUCCEEDED`           | 净入账，两位小数。CNY 订单为 `fiatAmount − feeAmount`；USDT 历史订单为原入账 USDT 减手续费                         |
 | completedAt       | string | `SUCCEEDED`           | 确认收款或裁定生效的时间                                                                           |
-| refundAmount      | string | `REFUNDED`（仅历史订单）     | 上线前已退款的历史订单可能带当时记录的退款金额 CNY；平台不再记录退款金额，上线后的订单不返回此字段                               |
+| refundAmount      | string | `REFUNDED`            | 退款金额 CNY，两位小数。上线后的订单按全额退款处理，等于 `fiatAmount`；上线前已退款的历史订单为当时记录的退款金额                  |
 | refundedAt        | string | `REFUNDED`            | 运营裁定已退款的时间                                                                               |
 | failReason        | string | `FAILED`              | `USER_NOT_PAID` / `FORGED_PROOF` / `WRONG_ACCOUNT` / `OTHER`                           |
 | failedAt          | string | `FAILED`              | 失败时间                                                                                   |
@@ -367,7 +367,7 @@ POST /t-api/openapi/v1/op/openapi/fiatPayInOrders
 | `transaction.fiat.payin.proof_submitted`  | 用户提交凭证，进入待核验                              | `proofSubmittedAt`                                         |
 | `transaction.fiat.payin.appealed`         | 进入申诉中（收款服务商或商户发起）                         | `appealType`、`appealedAt`                                  |
 | `transaction.fiat.payin.completed`        | 确认收款，或裁定「无异常 / 资金已到账」后自动结算                | `settlementCurrency`、`feeAmount`、`netCreditAmount`、`completedAt` |
-| `transaction.fiat.payin.refunded`         | 运营裁定已退款                                   | `refundedAt`                                               |
+| `transaction.fiat.payin.refunded`         | 运营裁定已退款                                   | `refundAmount`、`refundedAt`                                 |
 | `transaction.fiat.payin.cancelled`        | 运营在管理系统取消待付款订单                            | `cancelReason`、`cancelledAt`                               |
 | `transaction.fiat.payin.failed`           | 裁定资金未到账                                   | `failReason`、`failedAt`                                    |
 
