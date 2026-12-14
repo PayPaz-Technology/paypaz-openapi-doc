@@ -11,7 +11,7 @@ The API key must have **Fiat Pay-out** enabled (scope key `fiatPayOut`). Otherwi
 1. The merchant server calls [**Create Fiat Pay-out Order**](#create-fiat-payout-order). Paypaz freezes the pay-out amount plus the fee in the merchant's fiat account (CNY) and returns the order snapshot, including `orderNo` and the hosted page URL `hostedUrl`.
 2. The merchant gives `hostedUrl` to the recipient of that order. The recipient uses the hosted page to follow progress or report a problem.
 3. The collection partner accepts and pays, and Paypaz sends [**Webhooks**](#webhook). The merchant can also follow up with [**Get Fiat Pay-out Order Details**](#query-fiat-payout-order) or [**Query Fiat Pay-out Orders**](#query-fiat-payout-order-list).
-4. The order completes as soon as the partner submits a payment for the full amount; the merchant does not confirm receipt. Supplementary materials during an appeal and post-completion appeals on completed orders are handled in the merchant portal under "Fiat Pay-in/Pay-out › Fiat Pay-out Records"; these actions have no OpenAPI yet.
+4. The order completes as soon as the partner submits a payment for the full amount; the merchant does not confirm receipt. Merchants cannot raise appeals: while an order is under appeal, or while a post-completion appeal raised by the partner on a completed order is open, the merchant adds supplementary materials in the merchant portal under "Fiat Pay-in/Pay-out › Fiat Pay-out Records"; this has no OpenAPI yet.
 
 ```
 POST createFiatPayOutOrder → CNY frozen, orderNo and hostedUrl returned
@@ -234,9 +234,9 @@ The response contains no exchange rate, no USDT amount (except on historical ord
 | Name | Type | Description |
 | ---------- | ------------- | --------------------------------------------------------------------------------------- |
 | recordId | string | Record ID |
-| recordType | integer | `2` evidence. `1` opened and `4` dispute appended only appear in historical appeals raised by the merchant |
+| recordType | integer | `2` evidence |
 | party | string | Submitted by; always `merchant` |
-| reasonCode | string | Reason code: same as `appealReasonCode` for the opening record; `not_received` / `amount_mismatch` for disputes appended in historical appeals; empty otherwise |
+| reasonCode | string | Reason code: empty for evidence records |
 | content | string | Description |
 | fileIds | array[string] | Attachment file IDs. There is no download API yet |
 | createdAt | string | Submission time |
@@ -441,13 +441,10 @@ The body is `{ "eventType": "...", "data": { } }`. Fields without a value are om
 | `timeout` | Payment timeout, raised by the system |
 | `partner` | Payment exception reported by the partner |
 
-`confirm_timeout` (confirmation timeout), `merchant` (merchant dispute) and `customer` (recipient feedback) only appear in historical appeals.
-
 #### appealReasonCode
 
 | Source | Values |
 | ------------------ | ---------------------------------------------------------------------------------------------------- |
-| `merchant` dispute (historical appeals only) | `not_received` / `amount_mismatch` |
 | `partner` payment exception | `underpaid` / `overpaid` / `split_payment` / `bank_processing` / `returned` / `wrong_account` / `other` |
 | Other sources | Empty |
 

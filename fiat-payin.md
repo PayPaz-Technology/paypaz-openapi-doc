@@ -365,7 +365,7 @@ POST /t-api/openapi/v1/op/openapi/fiatPayInOrders
 | eventType                                 | 触发                                        | 额外字段                                                       |
 | ----------------------------------------- | ----------------------------------------- | ---------------------------------------------------------- |
 | `transaction.fiat.payin.proof_submitted`  | 用户提交凭证，进入待核验                              | `proofSubmittedAt`                                         |
-| `transaction.fiat.payin.appealed`         | 进入申诉中（收款服务商或商户发起）                         | `appealType`、`appealedAt`                                  |
+| `transaction.fiat.payin.appealed`         | 进入申诉中（收款服务商发起）                            | `appealType`、`appealedAt`                                  |
 | `transaction.fiat.payin.completed`        | 确认收款，或裁定「无异常 / 资金已到账」后自动结算                | `settlementCurrency`、`feeAmount`、`netCreditAmount`、`completedAt` |
 | `transaction.fiat.payin.refunded`         | 运营裁定已退款                                   | `refundAmount`、`refundedAt`                                 |
 | `transaction.fiat.payin.cancelled`        | 运营在管理系统取消待付款订单                            | `cancelReason`、`cancelledAt`                               |
@@ -392,7 +392,7 @@ POST /t-api/openapi/v1/op/openapi/fiatPayInOrders
 }
 ```
 
-- **`appealType` 取值**：`ARRIVAL_ABNORMAL` 到账异常 / `NOT_RECEIVED` 未查到入账 / `MERCHANT` 商户申诉。
+- **`appealType` 取值**：`ARRIVAL_ABNORMAL` 到账异常 / `NOT_RECEIVED` 未查到入账。
 - **不推送的情况**：
   - 下单被同步拒绝时不推送。建单被拒与异步终态「失败」不同：前者是创建接口的错误码，后者是 `transaction.fiat.payin.failed`。
   - 完成后申诉的发起、补充材料与关闭不推送任何事件。
@@ -585,4 +585,4 @@ POST /t-api/openapi/v1/op/openapi/fiatPayInOrders
   - 「返回商户」按钮只出现在终态页，以及处理中超时之后。
   - 「返回商户」通过顶层窗口跳转。以 iframe 嵌入且设置了 `sandbox` 时，需要允许顶层跳转（`allow-top-navigation`）。
   - `checkoutUrl` 只发给本单用户。
-- **商户申诉**：在商户后台「法币收款/付款 › 法币收款记录」中发起，不在这组 OpenAPI 里。仅待核验、凭证提交已满 30 分钟、且该单从未申诉过时可以发起。
+- **申诉与补充材料**：申诉只由收款服务商对待核验的订单发起，商户不能发起申诉。订单申诉中，或收款服务商对成功订单发起的完成后申诉处理中，商户可在商户后台「法币收款/付款 › 法币收款记录」补充材料，不在这组 OpenAPI 里。

@@ -363,7 +363,7 @@ The body has only `eventType` and `data`. The common fields of `data` are `order
 | eventType | Trigger | Extra fields |
 | ----------------------------------------- | ----------------------------------------- | ---------------------------------------------------------- |
 | `transaction.fiat.payin.proof_submitted` | The user submitted the proof; the order is verifying | `proofSubmittedAt` |
-| `transaction.fiat.payin.appealed` | The order entered an appeal (raised by the partner or the merchant) | `appealType`, `appealedAt` |
+| `transaction.fiat.payin.appealed` | The order entered an appeal (raised by the partner) | `appealType`, `appealedAt` |
 | `transaction.fiat.payin.completed` | Collection confirmed, or settled automatically after a "no abnormality / funds arrived" ruling | `settlementCurrency`, `feeAmount`, `netCreditAmount`, `completedAt` |
 | `transaction.fiat.payin.refunded` | Operations ruled the order refunded | `refundAmount`, `refundedAt` |
 | `transaction.fiat.payin.cancelled` | Operations cancelled a pending-payment order in the operations console | `cancelReason`, `cancelledAt` |
@@ -390,7 +390,7 @@ The body has only `eventType` and `data`. The common fields of `data` are `order
 }
 ```
 
-- **`appealType` values**: `ARRIVAL_ABNORMAL` abnormal arrival / `NOT_RECEIVED` no incoming funds found / `MERCHANT` merchant appeal.
+- **`appealType` values**: `ARRIVAL_ABNORMAL` abnormal arrival / `NOT_RECEIVED` no incoming funds found.
 - **When nothing is sent**:
   - A synchronous creation rejection sends nothing. A rejected creation is different from the asynchronous terminal state "failed": the former is an error code of the create API, the latter is `transaction.fiat.payin.failed`.
   - Raising, adding materials to and closing a post-completion appeal send no events.
@@ -583,4 +583,4 @@ All three APIs check these before any business logic, in this order: missing sig
   - The "Return to merchant" button appears only on terminal pages and after a processing timeout.
   - "Return to merchant" navigates the top-level window. When the checkout is embedded in an iframe with `sandbox`, allow top navigation (`allow-top-navigation`).
   - Give `checkoutUrl` only to the user of that order.
-- **Merchant appeal**: raised in the merchant portal under "Fiat Pay-in/Pay-out › Fiat Pay-in Records", not through these OpenAPIs. Allowed only while the order is verifying, at least 30 minutes after the proof was submitted, and only if the order has never been appealed.
+- **Appeals and supplementary materials**: appeals are raised only by the partner on orders that are verifying; merchants cannot raise appeals. While an order is under appeal, or while a post-completion appeal raised by the partner on a completed order is open, the merchant can add supplementary materials in the merchant portal under "Fiat Pay-in/Pay-out › Fiat Pay-in Records", not through these OpenAPIs.

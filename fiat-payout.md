@@ -11,7 +11,7 @@ API Key 必须勾选 **Fiat Pay-out**（scope 键 `fiatPayOut`），否则三个
 1. 商户服务端调用接口[**创建法币代付订单**](#create-fiat-payout-order)。Paypaz 从商户法币账户（CNY）冻结代付金额与手续费，返回订单快照，其中包含 `orderNo` 和托管页地址 `hostedUrl`。
 2. 商户把 `hostedUrl` 交给这笔订单的收款用户。收款用户在托管页查看进度或反馈问题。
 3. 收款服务商接单、付款，Paypaz 推送[**Webhook**](#webhook)。商户也可以用[**查询法币代付订单详情**](#query-fiat-payout-order)或[**查询法币代付订单列表**](#query-fiat-payout-order-list)跟进。
-4. 服务商提交足额付款后订单直接成功，商户无需确认到账。申诉中补充材料、对成功订单发起完成后申诉都在商户后台「法币收款/付款 › 法币付款记录」操作，暂不提供 OpenAPI。
+4. 服务商提交足额付款后订单直接成功，商户无需确认到账。商户不能发起申诉：订单申诉中，或收款服务商对成功订单发起的完成后申诉处理中，商户在商户后台「法币收款/付款 › 法币付款记录」补充材料，暂不提供 OpenAPI。
 
 ```
 POST createFiatPayOutOrder → 冻结 CNY，返回 orderNo 与 hostedUrl
@@ -234,9 +234,9 @@ POST /t-api/openapi/v1/op/openapi/createFiatPayOutOrder
 | 名称         | 类型            | 说明                                                                                      |
 | ---------- | ------------- | --------------------------------------------------------------------------------------- |
 | recordId   | string        | 记录 ID                                                                                   |
-| recordType | integer       | `2` 补充材料。`1` 发起、`4` 异议追加只出现在上线前商户发起的历史申诉 |
+| recordType | integer       | `2` 补充材料 |
 | party      | string        | 提交方，固定为 `merchant`（商户） |
-| reasonCode | string        | 原因代码：发起记录同 `appealReasonCode`；历史申诉的异议追加为 `not_received` / `amount_mismatch`；其余为空         |
+| reasonCode | string        | 原因代码：补充材料记录为空 |
 | content    | string        | 说明内容 |
 | fileIds    | array[string] | 附件文件 ID。目前不提供下载接口                                                                     |
 | createdAt  | string        | 提交时间                                                                                  |
@@ -441,13 +441,10 @@ POST /t-api/openapi/v1/op/openapi/fiatPayOutOrders
 | `timeout`         | 付款超时，系统转入      |
 | `partner`         | 服务商付款异常        |
 
-`confirm_timeout`（确认到账超时）、`merchant`（商户异议）、`customer`（收款用户反馈）只出现在上线前的历史申诉。
-
 #### 申诉原因代码 appealReasonCode
 
 | 来源                 | 值                                                                                                    |
 | ------------------ | ---------------------------------------------------------------------------------------------------- |
-| `merchant` 商户异议（仅历史申诉） | `not_received` 未收到款项 / `amount_mismatch` 金额不符                                                        |
 | `partner` 服务商付款异常 | `underpaid` 少付 / `overpaid` 多付 / `split_payment` 拆分付款 / `bank_processing` 银行处理中 / `returned` 退回 / `wrong_account` 付错账户 / `other` 其他 |
 | 其余来源               | 空                                                                                                    |
 
