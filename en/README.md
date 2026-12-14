@@ -264,7 +264,7 @@ When request processing fails, `code` contains a specific error code and `msg` c
 | 500105038 | Time range cannot exceed 30 days |
 | 500105039 | Invalid time format; use a 13-digit millisecond timestamp |
 | 500105040 | Invalid Partner Code|
-| 500105047 | Fiat pay-in: a deposit order is already in progress (in the deposit address API this code means Meta Trader is not enabled) |
+| 500105047 | Meta Trader is not enabled. Deposit address is not available (fiat pay-in no longer returns this code) |
 | 500105048 | Fiat pay-in: does not meet the service provider's requirements |
 | 500105049 | Fiat pay-in: service is paused for the current period |
 | 500105050 | Fiat pay-in: the service is busy |
