@@ -19,21 +19,18 @@ PayPaz Webhook 系统允许您接收实时通知，了解与您的账户相关�
 
 - `transaction.fiat.payin.proof_submitted`: 用户已提交付款凭证
 - `transaction.fiat.payin.appealed`: 订单进入申诉
-- `transaction.fiat.payin.refunding`: 收款服务商已回传退款凭证
-- `transaction.fiat.payin.completed`: 收款成功，USDT 已入账
-- `transaction.fiat.payin.refunded`: 已退款
-- `transaction.fiat.payin.cancelled`: 支付窗口超时，订单取消
+- `transaction.fiat.payin.completed`: 收款成功，已记入商户法币账户（CNY）
+- `transaction.fiat.payin.refunded`: 运营裁定已退款
+- `transaction.fiat.payin.cancelled`: 运营取消待付款订单
 - `transaction.fiat.payin.failed`: 资金未到账，订单失败
 
 法币代付事件，载荷见 [法币代付 Webhook](fiat-payout.md#webhook)：
 
 - `transaction.fiat.payout.accepted`: 服务商已接单
-- `transaction.fiat.payout.proof_submitted`: 服务商已提交付款
-- `transaction.fiat.payout.customer_confirmed`: 收款用户已确认到账
 - `transaction.fiat.payout.appealed`: 订单进入申诉
-- `transaction.fiat.payout.completed`: 代付成功
-- `transaction.fiat.payout.failed`: 代付失败，冻结金额已解冻
-- `transaction.fiat.payout.rejected`: 服务商拒单或接单超时，冻结金额已解冻
+- `transaction.fiat.payout.completed`: 代付成功（服务商付款完成或平台裁定成功）
+- `transaction.fiat.payout.failed`: 代付失败，冻结的 CNY 已解冻
+- `transaction.fiat.payout.rejected`: 服务商拒单或接单超时，冻结的 CNY 已解冻
 
 ## 3. Webhook 配置
 
