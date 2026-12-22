@@ -20,7 +20,7 @@ Fiat pay-in events; see [Fiat Pay-in Webhook](fiat-payin.md#webhook) for the pay
 - `transaction.fiat.payin.proof_submitted`: The user submitted the payment proof
 - `transaction.fiat.payin.appealed`: The order entered an appeal
 - `transaction.fiat.payin.completed`: Collection succeeded and was credited to the merchant's fiat account (CNY)
-- `transaction.fiat.payin.refunded`: Operations ruled the order refunded
+- `transaction.fiat.payin.refunded`: Operations ruled the order refunded; includes the refund amount entered by operations, `refundAmount`
 - `transaction.fiat.payin.cancelled`: Operations cancelled a pending-payment order
 - `transaction.fiat.payin.failed`: Funds did not arrive and the order failed
 
@@ -32,6 +32,12 @@ Fiat pay-out events; see [Fiat Pay-out Webhook](fiat-payout.md#webhook) for the 
 - `transaction.fiat.payout.failed`: Pay-out failed and the frozen CNY was released
 - `transaction.fiat.payout.rejected`: The partner rejected the order or did not accept it in time, and the frozen CNY was released
 
+Exchange events, sent for exchange orders created in the merchant portal and through the Open API alike; see [Exchange Webhook](fx.md#webhook) for the payload:
+
+- `transaction.fx.completed`: Exchange completed (confirmed by the platform and credited)
+- `transaction.fx.rejected`: Exchange rejected (rejected by the platform; frozen funds released)
+- `transaction.fx.cancelled`: Exchange cancelled (cancelled by the merchant; frozen funds released)
+
 ## 3. Webhook Configuration
 
 ### 3.1 Configuration Parameters
@@ -39,7 +45,7 @@ Fiat pay-out events; see [Fiat Pay-out Webhook](fiat-payout.md#webhook) for the 
 When configuring a webhook, provide the following:
 
 - **URL**: Endpoint that receives webhook notifications. HTTP and HTTPS are both accepted; use HTTPS in production
-- **Event types**: Events to subscribe to. Selecting none means all events are delivered
+- **Event types**: Events to subscribe to. Selecting none means all events are delivered. A webhook with selected event types is not subscribed to events added later, such as the exchange events; tick them in the merchant portal
 - **Status**: Enable or disable the webhook. Every enabled URL receives its own delivery
 
 ### 3.2 Security Configuration
@@ -283,6 +289,60 @@ private boolean verifySignature(String payload, String timestamp, String signatu
 |subUserId|integer(int64)|false|none|Sub-user ID|
 |createdAt|string|false|none|Created at (millisecond timestamp)|
 |updatedAt|string|false|none|Updated at (millisecond timestamp)|
+
+#### Exchange Completed Event
+```json
+{
+  "eventType": "transaction.fx.completed",
+  "data": {
+    "eventId": "7c1e5b0a-2f4d-4c39-8a6e-91d0b3f5a274",
+    "occurredAt": "2026-12-22T15:20:05+08:00",
+    "fxNo": "FX20261222000001",
+    "merchantFxNo": "FX-M-0001",
+    "status": "COMPLETED",
+    "direction": "CNY_TO_USDT",
+    "toCurrency": "USDT",
+    "toAmount": "1375.13",
+    "completedAt": "2026-12-22T15:20:05+08:00"
+  }
+}
+```
+
+#### Exchange Rejected Event (created in the merchant portal)
+```json
+{
+  "eventType": "transaction.fx.rejected",
+  "data": {
+    "eventId": "7c1e5b0a-2f4d-4c39-8a6e-91d0b3f5a274",
+    "occurredAt": "2026-12-22T15:20:05+08:00",
+    "fxNo": "FX20261222000001",
+    "merchantFxNo": null,
+    "status": "REJECTED",
+    "direction": "CNY_TO_USDT",
+    "toCurrency": "USDT",
+    "toAmount": "1375.13",
+    "rejectedAt": "2026-12-22T15:20:05+08:00",
+    "rejectReason": "Exchange rate moved too much"
+  }
+}
+```
+
+### Exchange Events — `data` Properties
+
+|Name|Type|Required|Constraint|Description|
+|---|---|---|---|---|
+|eventId|string|true|none|Event ID (UUID), unchanged on retries; use it for deduplication|
+|occurredAt|string|true|none|When the event happened, ISO 8601 (+08:00)|
+|fxNo|string|true|none|Paypaz exchange order number|
+|merchantFxNo|string \| null|true|none|Merchant exchange order number; null for exchange orders created in the merchant portal|
+|status|string|true|none|COMPLETED / REJECTED / CANCELLED|
+|direction|string|true|none|CNY_TO_USDT / USDT_TO_CNY|
+|toCurrency|string|true|none|Currency to receive|
+|toAmount|string|true|none|Amount to receive, 2 decimals. Only a completed exchange order is actually credited|
+|completedAt|string|false|none|Completion time, completed only|
+|rejectedAt|string|false|none|Rejection time, rejected only|
+|rejectReason|string|false|none|Rejection reason, rejected only|
+|cancelledAt|string|false|none|Cancellation time, cancelled only|
 
 ## 5. Retry Mechanism
 

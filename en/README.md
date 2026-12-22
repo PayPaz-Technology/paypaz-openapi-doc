@@ -264,7 +264,7 @@ When request processing fails, `code` contains a specific error code and `msg` c
 | 500105038 | Time range cannot exceed 30 days |
 | 500105039 | Invalid time format; use a 13-digit millisecond timestamp |
 | 500105040 | Invalid Partner Code|
-| 500105047 | Meta Trader is not enabled. Deposit address is not available (fiat pay-in no longer returns this code) |
+| 500105047 | Meta Trader is not enabled. Deposit address is not available |
 | 500105048 | Fiat pay-in: does not meet the service provider's requirements |
 | 500105049 | Fiat pay-in: service is paused for the current period |
 | 500105050 | Fiat pay-in: the service is busy |
@@ -280,20 +280,29 @@ When request processing fails, `code` contains a specific error code and `msg` c
 | 500105106 | Fiat pay-out: the recipient bank is not supported |
 | 500105107 | Fiat pay-out: no pay-out channel is available |
 | 500105108 | Fiat pay-out: the pay-out channel limit has been reached |
-| 500105109 | Fiat pay-out: insufficient available balance |
+| 500105109 | Fiat pay-out: insufficient available CNY in the fiat account |
 | 500105110 | Fiat pay-out: parameters do not match the first request with the same identifier |
 | 500105111 | Fiat pay-out: the request is being processed |
 | 500105115 | Fiat pay-out: no access to this resource |
 | 500105116 | Fiat pay-out: the result is unknown |
+| 500105201 | Exchange: the direction is not enabled |
+| 500105202 | Exchange: currently unavailable |
+| 500105203 | Exchange: the USDT network is not enabled |
+| 500105204 | Exchange: insufficient available balance |
+| 500105205 | Exchange: the amount is too small |
+| 500105206 | Exchange: duplicate merchantFxNo |
+| 500105207 | Exchange: the exchange order does not exist |
+| 500105208 | Exchange: the exchange order status has changed |
+| 500105209 | Exchange: the system is busy or the result is unknown |
 
-For trigger conditions and the exact Chinese and English messages of the fiat pay-in and pay-out codes, see [Fiat Pay-in API](fiat-payin.md#error-codes) and [Fiat Pay-out API](fiat-payout.md#error-codes).
+For trigger conditions and the exact Chinese and English messages of the fiat pay-in, fiat pay-out and exchange codes, see [Fiat Pay-in API](fiat-payin.md#error-codes), [Fiat Pay-out API](fiat-payout.md#error-codes) and [Exchange API](fx.md#error-codes).
 
 ## Notes
 
-1. All timestamps are milliseconds since the Unix epoch, except in the fiat pay-out APIs, which use ISO 8601 strings with a `+08:00` offset.
+1. All timestamps are milliseconds since the Unix epoch, except in the fiat pay-out and exchange APIs, which use ISO 8601 strings with a `+08:00` offset.
 2. Pagination starts at 1 (the first page is `1`).
 3. Maximum page size is 100 items.
-4. For withdrawals, ensure `clientWithdrawalId` is unique for idempotency.
+4. For withdrawals, ensure `clientWithdrawalId` is unique for idempotency; for exchanges, ensure `merchantFxNo` is unique.
 5. Sub-user operations require the sub-user to belong to the current API user.
 
 ## API Permissions
@@ -303,6 +312,7 @@ The following scopes are used:
 - `withdraw`: Required for withdrawal operations
 - `fiatPayIn`: Required to create and query fiat pay-in orders; shown as Fiat Pay-in on the API key in the merchant portal
 - `fiatPayOut`: Required to create and query fiat pay-out orders; shown as Fiat Pay-out on the API key in the merchant portal
+- `fx`: Required to get quotes and to create, cancel and query exchange orders; shown as Exchange on the API key in the merchant portal
 
 ## Rate Limits
 
@@ -317,6 +327,10 @@ The following endpoints are subject to rate limits per user ID
 | `/t-api/openapi/v1/op/openapi/createFiatPayOutOrder` | POST | 60s | 120 | Create fiat pay-out order |
 | `/t-api/openapi/v1/op/openapi/fiatPayOutOrderInfo` | GET | 60s | 120 | Get fiat pay-out order details |
 | `/t-api/openapi/v1/op/openapi/fiatPayOutOrders` | POST | 60s | 120 | List fiat pay-out orders |
+| `/t-api/openapi/v1/op/openapi/getFxQuote` | GET | 60s | 120 | Get exchange quote |
+| `/t-api/openapi/v1/op/openapi/createFxOrder` | POST | 60s | 120 | Create exchange order |
+| `/t-api/openapi/v1/op/openapi/cancelFxOrder` | POST | 60s | 120 | Cancel exchange order |
+| `/t-api/openapi/v1/op/openapi/queryFxOrder` | GET | 60s | 120 | Query exchange order |
 
 **Rate limit rules:**
 - Limit type: per user ID

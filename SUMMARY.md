@@ -6,5 +6,6 @@
 * [On-Ramp 法币入金](on-ramp.md)
 * [法币收款（代收）](fiat-payin.md)
 * [法币代付](fiat-payout.md)
+* [兑换](fx.md)
 * [提币业务](paypaz-api.md)
 * [webhook说明](WEBHOOK_GUIDE.md)

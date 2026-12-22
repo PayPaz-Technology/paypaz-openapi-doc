@@ -20,7 +20,7 @@ PayPaz Webhook 系统允许您接收实时通知，了解与您的账户相关�
 - `transaction.fiat.payin.proof_submitted`: 用户已提交付款凭证
 - `transaction.fiat.payin.appealed`: 订单进入申诉
 - `transaction.fiat.payin.completed`: 收款成功，已记入商户法币账户（CNY）
-- `transaction.fiat.payin.refunded`: 运营裁定已退款
+- `transaction.fiat.payin.refunded`: 运营裁定已退款，含运营录入的退款金额 `refundAmount`
 - `transaction.fiat.payin.cancelled`: 运营取消待付款订单
 - `transaction.fiat.payin.failed`: 资金未到账，订单失败
 
@@ -32,6 +32,12 @@ PayPaz Webhook 系统允许您接收实时通知，了解与您的账户相关�
 - `transaction.fiat.payout.failed`: 代付失败，冻结的 CNY 已解冻
 - `transaction.fiat.payout.rejected`: 服务商拒单或接单超时，冻结的 CNY 已解冻
 
+兑换事件，商户后台与 Open API 发起的兑换单都会推送，载荷见 [兑换 Webhook](fx.md#webhook)：
+
+- `transaction.fx.completed`: 兑换已完成（平台确认兑换并入账）
+- `transaction.fx.rejected`: 兑换已拒绝（平台拒绝，冻结已解冻）
+- `transaction.fx.cancelled`: 兑换已撤回（商户撤回，冻结已解冻）
+
 ## 3. Webhook 配置
 
 ### 3.1 Webhook 配置参数
@@ -39,7 +45,7 @@ PayPaz Webhook 系统允许您接收实时通知，了解与您的账户相关�
 在配置 Webhook 时，需要提供以下信息：
 
 - **URL**: 接收 Webhook 通知的端点，支持 HTTP 与 HTTPS，生产环境建议使用 HTTPS
-- **事件类型**: 选择要订阅的事件类型。不选表示接收全部事件
+- **事件类型**: 选择要订阅的事件类型。不选表示接收全部事件。已选择事件类型的 Webhook 不会自动加订后来新增的事件（如兑换事件），需要在商户后台勾选
 - **状态**: 启用/禁用 Webhook。每个启用的 URL 都会单独收到一次推送
 
 ### 3.2 安全配置
@@ -283,6 +289,60 @@ private boolean verifySignature(String payload, String timestamp, String signatu
 |subUserId|integer(int64)|false|none||子用户ID|
 |createdAt|string|false|none||创建时间(毫秒时间戳)|
 |updatedAt|string|false|none||修改时间(毫秒时间戳)|
+
+#### 兑换已完成事件
+```json
+{
+  "eventType": "transaction.fx.completed",
+  "data": {
+    "eventId": "7c1e5b0a-2f4d-4c39-8a6e-91d0b3f5a274",
+    "occurredAt": "2026-12-22T15:20:05+08:00",
+    "fxNo": "FX20261222000001",
+    "merchantFxNo": "FX-M-0001",
+    "status": "COMPLETED",
+    "direction": "CNY_TO_USDT",
+    "toCurrency": "USDT",
+    "toAmount": "1375.13",
+    "completedAt": "2026-12-22T15:20:05+08:00"
+  }
+}
+```
+
+#### 兑换已拒绝事件（商户后台发起的兑换单）
+```json
+{
+  "eventType": "transaction.fx.rejected",
+  "data": {
+    "eventId": "7c1e5b0a-2f4d-4c39-8a6e-91d0b3f5a274",
+    "occurredAt": "2026-12-22T15:20:05+08:00",
+    "fxNo": "FX20261222000001",
+    "merchantFxNo": null,
+    "status": "REJECTED",
+    "direction": "CNY_TO_USDT",
+    "toCurrency": "USDT",
+    "toAmount": "1375.13",
+    "rejectedAt": "2026-12-22T15:20:05+08:00",
+    "rejectReason": "汇率波动过大"
+  }
+}
+```
+
+### 兑换事件 data的属性
+
+|名称|类型|必选|约束|中文名|说明|
+|---|---|---|---|---|---|
+|eventId|string|true|none||事件ID（UUID），重试时不变，可用于去重|
+|occurredAt|string|true|none||事件发生时间，ISO 8601（+08:00）|
+|fxNo|string|true|none||Paypaz 兑换单号|
+|merchantFxNo|string \| null|true|none||商户兑换单号。商户后台发起的兑换单为 null|
+|status|string|true|none||COMPLETED 已完成 / REJECTED 已拒绝 / CANCELLED 已撤回|
+|direction|string|true|none||CNY_TO_USDT / USDT_TO_CNY|
+|toCurrency|string|true|none||到账币种|
+|toAmount|string|true|none||到账金额，2 位小数。只有已完成的兑换单实际入账|
+|completedAt|string|false|none||完成时间，仅 completed|
+|rejectedAt|string|false|none||拒绝时间，仅 rejected|
+|rejectReason|string|false|none||拒绝原因，仅 rejected|
+|cancelledAt|string|false|none||撤回时间，仅 cancelled|
 
 ## 5. 重试机制
 
