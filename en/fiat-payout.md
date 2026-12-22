@@ -9,14 +9,14 @@ The API key must have **Fiat Pay-out** enabled (scope key `fiatPayOut`). Otherwi
 ### Integration Flow {#flow}
 
 1. The merchant server calls [**Create Fiat Pay-out Order**](#create-fiat-payout-order). Paypaz freezes the pay-out amount plus the fee in the merchant's fiat account (CNY) and returns the order snapshot, including `orderNo` and the hosted page URL `hostedUrl`.
-2. The merchant gives `hostedUrl` to the recipient of that order. The recipient uses the hosted page to follow progress or report a problem.
+2. The merchant gives `hostedUrl` to the recipient of that order. The recipient follows the progress and the result on the hosted page; no action is required from them.
 3. The collection partner accepts and pays, and Paypaz sends [**Webhooks**](#webhook). The merchant can also follow up with [**Get Fiat Pay-out Order Details**](#query-fiat-payout-order) or [**Query Fiat Pay-out Orders**](#query-fiat-payout-order-list).
 4. The order completes as soon as the partner submits a payment for the full amount; the merchant does not confirm receipt. Merchants cannot raise appeals: while an order is under appeal, or while a post-completion appeal raised by the partner on a completed order is open, the merchant adds supplementary materials in the merchant portal under "Fiat Pay-in/Pay-out › Fiat Pay-out Records"; this has no OpenAPI yet.
 
 ```
 POST createFiatPayOutOrder → CNY frozen, orderNo and hostedUrl returned
   ↓
-Give hostedUrl to the recipient → the recipient follows progress or reports a problem
+Give hostedUrl to the recipient → the recipient follows the progress and the result
   ↓
 A partner accepts → Webhook accepted
   ↓
@@ -54,7 +54,7 @@ POST /t-api/openapi/v1/op/openapi/createFiatPayOutOrder
 - **Freezing**: on success the available CNY in the merchant's fiat account drops by `totalDebitAmount` (pay-out amount + fee), which is frozen; the token account (USDT) is not involved.
 - **Hosted page**:
   - Give `hostedUrl` to the recipient of this order. The link is signed and can be opened until 30 days after the order reaches a terminal state.
-  - With a `returnUrl`, the hosted page shows a "Return to merchant" button; without one it does not.
+  - With a `returnUrl`, the hosted page shows a "Return to broker" button; without one it does not.
 - **Idempotency**: `merchantOrderNo` is the idempotency key per merchant, see [**Idempotency**](#idempotency).
 
 > Request Body
@@ -95,7 +95,7 @@ POST /t-api/openapi/v1/op/openapi/createFiatPayOutOrder
 | fiatCurrency | string | true | `CNY` only | Case-sensitive |
 | fiatAmount | string | true | Positive whole-number string | No decimal point, thousands separators or leading zeros. Inclusive range in [**Amounts and Validation**](#rules), `1000`–`100000` by default |
 | recipient | object | true | none | Recipient account, see [**recipient Properties**](#recipient) |
-| returnUrl | string | false | `https://`, up to 512 | "Return to merchant" URL on the hosted page. Omit it to hide the button. When passed it must start with lowercase `https://` and contain no whitespace; an empty string is rejected (`500105102`) |
+| returnUrl | string | false | `https://`, up to 512 | "Return to broker" URL on the hosted page. Omit it to hide the button. When passed it must start with lowercase `https://` and contain no whitespace; an empty string is rejected (`500105102`) |
 
 #### kyc Properties {#kyc}
 
@@ -196,7 +196,7 @@ The successful create response, and every order returned by the details and list
 | createdAt | string | Creation time |
 | acceptDeadlineAt | string | Acceptance deadline, 30 minutes after creation (dispatch). If nobody accepts by then, the order is rejected and the funds released |
 | paymentDeadlineAt | string \| null | Payment deadline, set once a partner accepts: 30 minutes after acceptance |
-| serverTime | string | Server time when this snapshot was produced; use it for countdowns |
+| serverTime | string | Server time when this snapshot was produced; use it to work out the time left before a deadline |
 | paymentTimeout | boolean | `true` once a payment timeout moved the order into an appeal |
 | confirmationSource | string \| null | How the order completed: `partner_payment` the partner completed the payment / `platform_ruling` platform ruling. `merchant_portal` and `merchant_api` only appear on historical orders completed before the launch |
 | completedAt | string \| null | Completion time |
@@ -209,7 +209,7 @@ The successful create response, and every order returned by the details and list
 | appealSource | string \| null | Appeal source, see [**Status and enums**](#status) |
 | appealReason | string \| null | Appeal description as written by the party that raised it; empty for system-raised appeals |
 | appealReasonCode | string \| null | Appeal reason code, see [**Status and enums**](#status) |
-| appealRecords | array[AppealRecordItem] | Records of the appeal raised while the order is in progress. Only entries submitted by the merchant itself are returned; an empty array on creation. Entries from the collection partner, the recipient and the platform are not returned; use the order `status`, `confirmationSource` and `failReason` for the ruling outcome |
+| appealRecords | array[AppealRecordItem] | Records of the appeal raised while the order is in progress. Only entries submitted by the merchant itself are returned; an empty array on creation. Entries from the collection partner and the platform are not returned; use the order `status`, `confirmationSource` and `failReason` for the ruling outcome |
 | payments | array[PaymentItem] | Payment records; an empty array on creation |
 
 The response contains no exchange rate, no USDT amount (except on historical orders), no partner fee and no partner details.
@@ -391,7 +391,8 @@ The body is `{ "eventType": "...", "data": { } }`. Fields without a value are om
 
 - **Creation**: a successful creation sends no event; rely on the create response.
 - **Removed events**: `proof_submitted` and `customer_confirmed` are no longer sent; a payment for the full amount sends `completed` directly. Raising, adding materials to and closing a post-completion appeal send no events.
-- **During an appeal**: further materials on an order that is already in an appeal, including feedback from the recipient on the hosted page, do not send `appealed` again.
+- **Batch pay-outs**: orders generated under "Fiat Pay-in/Pay-out › Batch Pay-out" in the merchant portal send the same events as Open API orders, to the callback URLs the merchant configured; `merchantOrderNo` and `userId` come from `MERCHANT_ORDER_NO` and `CLIENT_SUB_USERID` in the batch file.
+- **During an appeal**: further materials on an order that is already in an appeal do not send `appealed` again.
 - **Released amount**: `releasedAmount` is the CNY released, equal to the `totalDebitAmount` (P + F) frozen at creation.
 - **Ordering**: callbacks may arrive out of order. Use `statusVersion` to discard notifications older than your local state, and call the query API when in doubt.
 
@@ -565,7 +566,15 @@ The create reasons are English and the query reasons are Chinese, and neither fo
 - **Hosted page**:
   - `lang=en` shows English and `lang=zh` shows Chinese; without it the page keeps the recipient's last choice, Chinese by default.
   - The page refreshes every 5 seconds.
-  - Pending acceptance and pending payment both show as "pending payment"; rejected shows as failed (not accepted). The hosted page offers no receipt confirmation.
-  - The countdown follows the deadline of the current stage.
-  - The recipient can report a problem only once.
-  - With a `returnUrl`, the "Return to merchant" button is shown in every state.
+  - The page only shows the progress and the result and offers no order actions, see [**Hosted page states**](#hosted-page). Recipients with questions should contact the merchant.
+  - With a `returnUrl`, every order page shows the "Return to broker" button, which navigates the current window; without one the button is hidden.
+
+#### Hosted page states {#hosted-page}
+
+| Page | Order status | What it shows |
+| --- | --- | --- |
+| Withdrawal request submitted | `pending_accept`, `pending_payment` | Amount, progress, order number, request time and receiving account |
+| Verifying payment | `appealed` | Same as above, regardless of the appeal source |
+| Withdrawal completed | `completed`, also while a post-completion appeal is open | Also the completion time; with a valid payment, the time the payment proof was submitted and the payment record, including the bank transfer proof |
+| Withdrawal unsuccessful | `failed`, `rejected` | Also the failure time and reason: the partner did not accept the order (`rejected`), or the platform verified that nothing was paid or everything was returned (`failed`) |
+| Invalid link | The token is missing, altered or expired (30 days after the terminal state), or the order does not exist | Only the invalid-link message; no order details and no "Return to broker" button |

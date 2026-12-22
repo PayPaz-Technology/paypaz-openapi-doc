@@ -59,7 +59,7 @@
   <div class="brand">
     <div class="eyebrow">Paypaz OpenAPI</div>
     <h1>法币收款 · 商户对接</h1>
-    <div class="meta">修订稿 · 2026-12-04<br>与 fiat-payin.md 同步<br>scope <code>fiatPayIn</code></div>
+    <div class="meta">修订稿 · 2026-12-22<br>与 fiat-payin.md 同步<br>scope <code>fiatPayIn</code></div>
   </div>
   <nav>
     <div class="group">概览</div>
@@ -145,10 +145,10 @@
     <tr><td>name</td><td>string</td><td>true</td><td>1–64 字</td><td>客户姓名</td><td>去首尾空格</td></tr>
     <tr><td>idType</td><td>string</td><td>true</td><td><code>ID_CARD</code> / <code>PASSPORT</code></td><td>证件类型</td><td>区分大小写，见<a href="#kyc"><strong>KYC 枚举</strong></a></td></tr>
     <tr><td>idNo</td><td>string</td><td>true</td><td>1–64 位</td><td>证件号</td><td>入库前去掉空格并转大写</td></tr>
-    <tr><td>country</td><td>string</td><td>true</td><td><code>CN</code> / <code>HK</code> / <code>MO</code> / <code>TW</code></td><td>国家或地区</td><td>区分大小写</td></tr>
+    <tr><td>country</td><td>string</td><td>false</td><td>仅 <code>CN</code></td><td>国家或地区</td><td>区分大小写。选填，不传则不做国家匹配，可以分到设置了国家条件的收款卡</td></tr>
     <tr><td>ethnicity</td><td>string</td><td>false</td><td><code>01</code>–<code>56</code></td><td>民族</td><td>GB/T 3304 两位编码。不传则不会分到设置了民族条件的收款卡</td></tr>
     <tr><td>dateOfBirth</td><td>string</td><td>false</td><td><code>YYYY-MM-DD</code></td><td>出生日期</td><td>按 Asia/Shanghai 的当天校验，不能晚于当天。不传则不会分到设置了年龄条件的收款卡</td></tr>
-    <tr><td>birthPlace</td><td>string</td><td>见说明</td><td>31 个省级编码</td><td>出生地</td><td>GB/T 2260 省级 6 位码，只接受中国大陆 31 个省级行政区，见<a href="#birth-place"><strong>出生地 birthPlace</strong></a>。上线后新开通法币代收的商户必传；上线前已开通的商户有 1 个月过渡期，期间可不传，过渡期结束后改为必传。不传则不会分到设置了出生地条件的收款卡</td></tr>
+    <tr><td>birthPlace</td><td>string</td><td>false</td><td>31 个省级编码</td><td>出生地</td><td>GB/T 2260 省级 6 位码，只接受中国大陆 31 个省级行政区，见<a href="#birth-place"><strong>出生地 birthPlace</strong></a>。选填，不传则不做出生地匹配，可以分到设置了出生地条件的收款卡</td></tr>
   </tbody>
 </table>
 <ul><li><code>name</code>、<code>idNo</code>、<code>userId</code> 的 64 位上限按去空格前的原文计算。</li><li>枚举、日期、URL、长度不合法时返回参数错误 <code>500100000</code>，<code>msg</code> 指出字段，见<a href="#invalid-params"><strong>参数不合法</strong></a>。</li><li>金额不是整数、不在区间内或无法解析时，返回场景⑥ <code>500105052</code>。</li></ul>
@@ -199,7 +199,7 @@
     <tr><td>feeAmount</td><td>string</td><td><code>SUCCEEDED</code></td><td>代收手续费，两位小数，币种同 <code>settlementCurrency</code>。为 0 时返回 <code>"0.00"</code></td></tr>
     <tr><td>netCreditAmount</td><td>string</td><td><code>SUCCEEDED</code></td><td>净入账，两位小数。CNY 订单为 <code>fiatAmount − feeAmount</code>；USDT 历史订单为原入账 USDT 减手续费</td></tr>
     <tr><td>completedAt</td><td>string</td><td><code>SUCCEEDED</code></td><td>确认收款或裁定生效的时间</td></tr>
-    <tr><td>refundAmount</td><td>string</td><td><code>REFUNDED</code></td><td>退款金额 CNY，两位小数。上线后的订单按全额退款处理，等于 <code>fiatAmount</code>；上线前已退款的历史订单为当时记录的退款金额</td></tr>
+    <tr><td>refundAmount</td><td>string</td><td><code>REFUNDED</code></td><td>退款金额 CNY，两位小数，为运营裁定已退款时录入的金额，可能与 <code>fiatAmount</code> 不同。历史订单为当时记录的退款金额</td></tr>
     <tr><td>refundedAt</td><td>string</td><td><code>REFUNDED</code></td><td>运营裁定已退款的时间</td></tr>
     <tr><td>failReason</td><td>string</td><td><code>FAILED</code></td><td><code>USER_NOT_PAID</code> / <code>FORGED_PROOF</code> / <code>WRONG_ACCOUNT</code> / <code>OTHER</code></td></tr>
     <tr><td>failedAt</td><td>string</td><td><code>FAILED</code></td><td>失败时间</td></tr>
@@ -212,7 +212,7 @@
 <p>任一步失败即拒绝，不建单：</p>
 <ol><li>鉴权：缺少签名头 → 时间戳 → API Key → 签名 → IP 白名单 → scope。</li><li>请求体字段格式（<code>500100000</code>）。</li><li>限频（<code>429100000</code>）。</li><li><code>fiatCurrency</code> 必须为 <code>CNY</code>（<code>500100000</code>）。</li><li>金额能否解析成数字，不能则返回场景⑥。</li><li>出生日期是否合法、是否晚于当天（<code>500100000</code>）。</li><li>同一商户订单号已有订单时，直接返回该单。</li><li>业务校验：⑦ 未开通 → ⑥ 金额 → ⑤ 指定的收款服务商不可接单 → ② 资质 → 按 ③ ＞ ⑤ 的优先级返回一个原因。</li></ol>
 <p>业务规则：</p>
-<ul><li><strong>不判重</strong>：同一客户（同一证件类型 + 证件号）可以在任意商户下不限笔数下单，已有进行中的订单不影响新订单。</li><li><strong>分配收款卡</strong>：<ul><li>订单只在商户配置指定的收款服务商的卡中分配，不会改派给其他收款服务商。指定的收款服务商账号停用、代收业务已关闭、代收暂停接单或未配置服务商手续费时，返回场景⑤。</li><li>按单笔金额、国家、出生地、民族、年龄匹配收款卡，多张卡都匹配时按「最久未被分配」轮询。</li><li>卡上没配的条件视为不限。卡配了某个条件而本单没传对应资料，视为不命中该卡。</li></ul></li><li><strong>资质命中的卡都不可用时</strong>，按优先级只返回一个原因：不在服务时间或本时段剩余额度不足（③）＞ 卡已停用（⑤）。下单不校验收款服务商的余额。</li><li><strong>服务时间</strong>：按北京时间计算，含开始时刻、不含结束时刻。服务时间内都可以分配新订单，服务时间外不分配。</li><li><strong>场景③ 推荐时段</strong>：有可推荐的下一时段时，<code>data</code> 带 <code>startTime</code> / <code>endTime</code>，格式为 <code>HH:mm</code>，不带日期。取所有资质命中且启用的收款卡中最早开始的时段：当天的时段还没开始就推荐当天，否则推荐次日。</li></ul>
+<ul><li><strong>不判重</strong>：同一客户（同一证件类型 + 证件号）可以在任意商户下不限笔数下单，已有进行中的订单不影响新订单。</li><li><strong>分配收款卡</strong>：<ul><li>订单只在商户配置指定的收款服务商的卡中分配，不会改派给其他收款服务商。指定的收款服务商账号停用、代收业务已关闭、代收暂停接单或未配置服务商手续费时，返回场景⑤。</li><li>按单笔金额、国家、出生地、民族、年龄匹配收款卡，多张卡都匹配时按「最久未被分配」轮询。</li><li>卡上没配的条件视为不限。本单没传国家或出生地时，不做对应条件的匹配；没传民族或出生日期，而卡设置了民族或年龄条件时，视为不命中该卡。</li></ul></li><li><strong>资质命中的卡都不可用时</strong>，按优先级只返回一个原因：不在服务时间或本时段剩余额度不足（③）＞ 卡已停用（⑤）。下单不校验收款服务商的余额。</li><li><strong>服务时间</strong>：按北京时间计算，含开始时刻、不含结束时刻。服务时间内都可以分配新订单，服务时间外不分配。</li><li><strong>场景③ 推荐时段</strong>：有可推荐的下一时段时，<code>data</code> 带 <code>startTime</code> / <code>endTime</code>，格式为 <code>HH:mm</code>，不带日期。取所有资质命中且启用的收款卡中最早开始的时段：当天的时段还没开始就推荐当天，否则推荐次日。</li></ul>
 <pre>{
   "code": 500105049,
   "msg": "当前时段服务暂停，请于 09:00 - 17:00 再试。",
@@ -341,7 +341,7 @@
     <tr><td><code>transaction.fiat.payin.proof_submitted</code></td><td>用户提交凭证，进入待核验</td><td><code>proofSubmittedAt</code></td></tr>
     <tr><td><code>transaction.fiat.payin.appealed</code></td><td>进入申诉中（收款服务商发起）</td><td><code>appealType</code>、<code>appealedAt</code></td></tr>
     <tr><td><code>transaction.fiat.payin.completed</code></td><td>确认收款，或裁定「无异常 / 资金已到账」后自动结算</td><td><code>settlementCurrency</code>、<code>feeAmount</code>、<code>netCreditAmount</code>、<code>completedAt</code></td></tr>
-    <tr><td><code>transaction.fiat.payin.refunded</code></td><td>运营裁定已退款</td><td><code>refundAmount</code>、<code>refundedAt</code></td></tr>
+    <tr><td><code>transaction.fiat.payin.refunded</code></td><td>运营裁定已退款</td><td><code>refundAmount</code>（运营裁定时录入的退款金额）、<code>refundedAt</code></td></tr>
     <tr><td><code>transaction.fiat.payin.cancelled</code></td><td>运营在管理系统取消待付款订单</td><td><code>cancelReason</code>、<code>cancelledAt</code></td></tr>
     <tr><td><code>transaction.fiat.payin.failed</code></td><td>裁定资金未到账</td><td><code>failReason</code>、<code>failedAt</code></td></tr>
   </tbody>
@@ -361,7 +361,7 @@
     "completedAt": "1791624300000"
   }
 }</pre>
-<ul><li><strong><code>appealType</code> 取值</strong>：<code>ARRIVAL_ABNORMAL</code> 到账异常 / <code>NOT_RECEIVED</code> 未查到入账。</li><li><strong>不推送的情况</strong>：<ul><li>下单被同步拒绝时不推送。建单被拒与异步终态「失败」不同：前者是创建接口的错误码，后者是 <code>transaction.fiat.payin.failed</code>。</li><li>完成后申诉的发起、补充材料与关闭不推送任何事件。</li></ul></li><li><strong><code>cancelled</code> 的时机</strong>：运营取消后推送，<code>cancelledAt</code> 为实际取消时间。订单不会因超过付款时限而自动取消，也不会因此推送。</li><li><strong>去重</strong>：回调不带事件 ID，请按 <code>orderNo + eventType</code> 去重。</li><li><strong><code>completed</code> 的内容</strong>：金额为 CNY 口径，<code>feeAmount</code> 为代收手续费，<code>netCreditAmount = fiatAmount − feeAmount</code>；不含任何汇率、收款服务商信息与收款服务商手续费。</li></ul>
+<ul><li><strong><code>appealType</code> 取值</strong>：<code>ARRIVAL_ABNORMAL</code> 到账异常 / <code>NOT_RECEIVED</code> 未查到入账。</li><li><strong>不推送的情况</strong>：<ul><li>下单被同步拒绝时不推送。建单被拒与异步终态「失败」不同：前者是创建接口的错误码，后者是 <code>transaction.fiat.payin.failed</code>。</li><li>完成后申诉的发起、补充材料与关闭不推送任何事件。</li></ul></li><li><strong><code>cancelled</code> 的时机</strong>：运营取消后推送，<code>cancelledAt</code> 为实际取消时间。订单不会因超过付款时限而自动取消，也不会因此推送。</li><li><strong>去重</strong>：回调不带事件 ID，请按 <code>orderNo + eventType</code> 去重。</li><li><strong><code>completed</code> 的内容</strong>：金额为 CNY 口径，<code>feeAmount</code> 为代收手续费，<code>netCreditAmount = fiatAmount − feeAmount</code>；不含任何汇率、收款服务商信息与收款服务商手续费。</li><li><strong><code>refunded</code> 的内容</strong>：<code>refundAmount</code> 为运营裁定已退款时录入的退款金额（CNY），可能与 <code>fiatAmount</code> 不同，对账请以它为准；<code>refundedAt</code> 为裁定时间。</li></ul>
 <hr>
 <h3 id="status">订单状态</h3>
 <p>终态唯一且不可逆。收银台把待核验、申诉中都显示为「处理中」；商户接口与 Webhook 使用下表的细分状态。</p>
@@ -392,12 +392,9 @@
   <thead><tr><th>值</th><th>含义</th></tr></thead>
   <tbody>
     <tr><td><code>CN</code></td><td>中国大陆</td></tr>
-    <tr><td><code>HK</code></td><td>中国香港</td></tr>
-    <tr><td><code>MO</code></td><td>中国澳门</td></tr>
-    <tr><td><code>TW</code></td><td>中国台湾</td></tr>
   </tbody>
 </table>
-<p>收款卡的国家条件目前只能配置为 <code>CN</code> 或不限，因此 <code>HK</code>、<code>MO</code>、<code>TW</code> 的客户只能分到没有设置国家条件的卡。</p>
+<p>目前只接受 <code>CN</code>，传其他值按参数错误拒单。选填，不传则不做国家匹配。</p>
 <h4 id="birth-place">出生地 birthPlace（GB/T 2260）</h4>
 <p>只接受中国大陆 31 个省级行政区的 6 位码；港澳台编码（<code>810000</code> / <code>820000</code> / <code>710000</code>）、2 位省份码和市级编码都按参数错误拒单。</p>
 <table>
@@ -436,16 +433,15 @@
 <hr>
 <h3 id="error-codes">错误码</h3>
 <p>业务拒绝仍是 HTTP 200，用 body 的 <code>code</code> 区分。<code>Accept-Language</code> 的首选语言为 <code>zh-CN</code> 时 <code>msg</code> 为中文，其余为英文。除下面注明的情况外，<code>data</code> 为 <code>null</code>。请按错误码处理，不要改写文案含义。</p>
-<p>创建、单笔查询、分页查询共用下面这些码。不要复用加密货币支付订单的 <code>500105033</code>–<code>500105035</code>。<code>500105047</code> 只在充币地址接口中出现（未开通 Meta Trader），法币收款不再返回。</p>
+<p>创建、单笔查询、分页查询共用下面这些码。不要复用加密货币支付订单的 <code>500105033</code>–<code>500105035</code>。</p>
 <h4 id="create-rejections">建单拒绝</h4>
 <table>
   <thead><tr><th>场景</th><th>code</th><th>含义</th><th>中文 msg</th><th>English msg</th></tr></thead>
   <tbody>
-    <tr><td>① 重复下单</td><td><code>500105047</code></td><td>已取消：同一客户不限笔数下单，下单不再返回此码</td><td>—</td><td>—</td></tr>
     <tr><td>② 资质不匹配</td><td><code>500105048</code></td><td>商户配置指定的收款服务商下，没有任何收款卡（含停用的卡）同时满足单笔金额、国家、出生地、民族、年龄；当前没有任何收款卡时也返回此码。金额已在平台区间内、但落不进任何卡的单笔区间，也走这个码</td><td>不满足服务商要求，请联系客服。</td><td>Does not meet the service provider's requirements. Please contact support.</td></tr>
     <tr><td>③ 暂停且有下一时段</td><td><code>500105049</code></td><td>命中的卡不在服务时间，或本时段剩余额度不足以容纳本单，并且能算出下一可服务时段。<code>data.startTime</code> / <code>data.endTime</code> 为 <code>HH:mm</code></td><td>当前时段服务暂停，请于 09:00 - 17:00 再试。</td><td>Service is paused for the current period. Please try again between 09:00 and 17:00.</td></tr>
     <tr><td>③ 暂停且无下一时段</td><td><code>500105049</code></td><td>与上一行同一错误码。没有可推荐时段时 <code>data</code> 为 <code>null</code>，文案不同</td><td>当前时段服务暂停，请稍后再试。</td><td>Service is paused for the current period. Please try again later.</td></tr>
-    <tr><td>④ 服务繁忙</td><td><code>500105050</code></td><td>建单需要排队的锁（同一商户订单号、同一收款服务商）5 秒内没拿到。不再因收款服务商余额不足返回此码</td><td>当前服务繁忙，请联系客服，稍后再试。</td><td>The service is busy. Please contact customer support or try again later.</td></tr>
+    <tr><td>服务繁忙</td><td><code>500105050</code></td><td>建单需要排队的锁（同一商户订单号、同一收款服务商）5 秒内没拿到</td><td>当前服务繁忙，请联系客服，稍后再试。</td><td>The service is busy. Please contact customer support or try again later.</td></tr>
     <tr><td>⑤ 服务不可用</td><td><code>500105051</code></td><td>指定的收款服务商账号停用、代收业务已关闭、代收暂停接单或未配置服务商手续费；或资质命中的卡都已停用</td><td>当前服务不可用，请联系客服</td><td>The service is unavailable. Please contact customer support.</td></tr>
     <tr><td>⑥ 金额不合法</td><td><code>500105052</code></td><td>金额不是整数、不在平台区间 200,000–500,000 内，或 <code>fiatAmount</code> 无法解析成数字。区间写在文案里，不随收款卡的单笔区间变化</td><td>入金金额需为 200,000 - 500,000 CNY 之间的整数</td><td>The deposit amount must be a whole number between 200,000 and 500,000 CNY.</td></tr>
     <tr><td>⑦ 未开通</td><td><code>500105053</code></td><td>该商户没有启用中的法币收款配置</td><td>服务暂未开通，请联系客服。</td><td>Service is not available. Please contact customer support.</td></tr>
@@ -499,13 +495,11 @@
     <tr><td>创建</td><td><code>customer.idType must be ID_CARD or PASSPORT</code></td><td>证件类型不是这两个值</td></tr>
     <tr><td>创建</td><td><code>customer.idNo must not be blank</code></td><td>证件号为空</td></tr>
     <tr><td>创建</td><td><code>customer.idNo length must be at most 64</code></td><td>证件号超过 64 位</td></tr>
-    <tr><td>创建</td><td><code>customer.country must not be blank</code></td><td>国家为空</td></tr>
-    <tr><td>创建</td><td><code>customer.country must be CN, HK, MO or TW</code></td><td>国家不在这四个值里</td></tr>
+    <tr><td>创建</td><td><code>customer.country must be CN</code></td><td>国家传了 <code>CN</code> 以外的值</td></tr>
     <tr><td>创建</td><td><code>customer.ethnicity is invalid</code></td><td>民族不是空或 <code>01</code>–<code>56</code></td></tr>
     <tr><td>创建</td><td><code>customer.dateOfBirth must be YYYY-MM-DD</code></td><td>出生日期格式不对，或不是合法日期</td></tr>
     <tr><td>创建</td><td><code>customer.dateOfBirth must not be after today</code></td><td>出生日期晚于 Asia/Shanghai 的当天</td></tr>
     <tr><td>创建</td><td><code>customer.birthPlace must be a mainland China province code (GB/T 2260)</code></td><td>出生地不在<a href="#birth-place"><strong>出生地 birthPlace</strong></a>的 31 个编码内</td></tr>
-    <tr><td>创建</td><td><code>customer.birthPlace must not be blank</code></td><td>该商户已要求必传出生地，但请求未传</td></tr>
     <tr><td>创建</td><td><code>returnUrl must not be blank</code></td><td>返回地址为空</td></tr>
     <tr><td>创建</td><td><code>returnUrl length must be at most 1024</code></td><td>返回地址超过 1024</td></tr>
     <tr><td>创建</td><td><code>returnUrl must start with http:// or https://</code></td><td>返回地址不是 http(s) URL</td></tr>
@@ -517,12 +511,12 @@
 </table>
 <pre>{
   "code": 500100000,
-  "msg": "customer.country must be CN, HK, MO or TW",
+  "msg": "customer.country must be CN",
   "data": null
 }</pre>
 <hr>
 <h3 id="rules">金额、幂等与边界</h3>
-<ul><li><strong>手续费快照</strong>：代收手续费配置在建单时锁定，之后调整只影响新订单，结算使用订单上的快照值。</li><li><strong>结算口径</strong>：<ul><li>订单成功时，订单金额 A 记入商户法币账户（CNY），再扣收代收手续费 F。</li><li>手续费 F：按比例时为 <code>A × 费率</code>，单笔固定时为配置的 CNY 金额，都保留 2 位小数。</li><li>净入账 <code>netCreditAmount</code> = A − F。</li></ul></li><li><strong>示例</strong>：216,000 CNY，代收手续费 0.5% → <code>feeAmount</code> <code>1080.00</code>，<code>netCreditAmount</code> <code>214920.00</code>。</li><li><strong>付款时限</strong>：<code>expireAt</code> 只用于收银台倒计时展示。超过该时间订单仍为待付款，用户仍可上传凭证；待付款订单只会因运营取消而变为已取消。</li><li><strong>幂等</strong>：同一 <code>merchantOrderNo</code> 已经落成的订单一直可以再取；此前被拒则按本次请求重新校验。并发请求由服务端按「商户 + 商户订单号」加锁。</li><li><strong>不判重</strong>：同一客户可以在任意商户下不限笔数下单，进行中订单不拦截新单。</li><li><strong>收银台</strong>：<ul><li>语言跟随浏览器，<code>zh</code> 开头显示中文，其余显示英文；页面上可以手动切换。链接不带语言参数。</li><li>收银台没有申诉入口。</li><li>签名被改动、订单不存在或接口请求失败时，显示「链接无效」，且没有返回商户按钮。</li><li>页面每 10 秒刷新一次状态。凭证提交满 30 分钟仍在处理中时，显示超时提示。</li><li>「返回商户」按钮只出现在终态页，以及处理中超时之后。</li><li>「返回商户」通过顶层窗口跳转。以 iframe 嵌入且设置了 <code>sandbox</code> 时，需要允许顶层跳转（<code>allow-top-navigation</code>）。</li><li><code>checkoutUrl</code> 只发给本单用户。</li></ul></li><li><strong>申诉与补充材料</strong>：申诉只由收款服务商对待核验的订单发起，商户不能发起申诉。订单申诉中，或收款服务商对成功订单发起的完成后申诉处理中，商户可在商户后台「法币收款/付款 › 法币收款记录」补充材料，不在这组 OpenAPI 里。</li></ul>
+<ul><li><strong>手续费快照</strong>：代收手续费配置在建单时锁定，之后调整只影响新订单，结算使用订单上的快照值。</li><li><strong>结算口径</strong>：<ul><li>订单成功时，订单金额 A 记入商户法币账户（CNY），再扣收代收手续费 F。</li><li>手续费 F：按比例时为 <code>A × 费率</code>，单笔固定时为配置的 CNY 金额，都保留 2 位小数。</li><li>净入账 <code>netCreditAmount</code> = A − F。</li></ul></li><li><strong>示例</strong>：216,000 CNY，代收手续费 0.5% → <code>feeAmount</code> <code>1080.00</code>，<code>netCreditAmount</code> <code>214920.00</code>。</li><li><strong>付款时限</strong>：<code>expireAt</code> 只用于收银台倒计时展示。超过该时间订单仍为待付款，用户仍可上传凭证；待付款订单只会因运营取消而变为已取消。</li><li><strong>幂等</strong>：同一 <code>merchantOrderNo</code> 已经落成的订单一直可以再取；此前被拒则按本次请求重新校验。并发请求由服务端按「商户 + 商户订单号」加锁。</li><li><strong>不判重</strong>：同一客户可以在任意商户下不限笔数下单，进行中订单不拦截新单。</li><li><strong>收银台</strong>：<ul><li>语言跟随浏览器，<code>zh</code> 开头显示中文，其余显示英文；页面上可以手动切换。链接不带语言参数。</li><li>收银台没有申诉入口。</li><li>签名被改动、订单不存在或接口请求失败时，显示「链接无效」，且没有返回商户按钮。</li><li>页面每 10 秒刷新一次状态。凭证提交满 30 分钟仍在处理中时，显示超时提示，订单状态不变。</li><li>「返回商户」按钮出现在处理中页与终态页，付款页没有。</li><li>「返回商户」通过顶层窗口跳转。以 iframe 嵌入且设置了 <code>sandbox</code> 时，需要允许顶层跳转（<code>allow-top-navigation</code>）。</li><li><code>checkoutUrl</code> 只发给本单用户。</li></ul></li><li><strong>申诉与补充材料</strong>：申诉只由收款服务商对待核验的订单发起，商户不能发起申诉。订单申诉中，或收款服务商对成功订单发起的完成后申诉处理中，商户可在商户后台「法币收款/付款 › 法币收款记录」补充材料，不在这组 OpenAPI 里。</li></ul>
 
 </main>
 </div>

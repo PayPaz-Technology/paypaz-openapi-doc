@@ -58,7 +58,7 @@
   <div class="brand">
     <div class="eyebrow">Paypaz OpenAPI</div>
     <h1>法币代付 · 商户接口</h1>
-    <div class="meta">修订稿 · 2026-12-04<br>与 fiat-payout.md 同步<br>scope <code>fiatPayOut</code></div>
+    <div class="meta">修订稿 · 2026-12-22<br>与 fiat-payout.md 同步<br>scope <code>fiatPayOut</code></div>
   </div>
   <nav>
     <div class="group">概览</div>
@@ -84,10 +84,10 @@
 <p>API Key 必须勾选 <strong>Fiat Pay-out</strong>（scope 键 <code>fiatPayOut</code>），否则三个接口都返回 <code>500105010</code>，不建单、不返回数据。Webhook 按商户回调配置推送，与 API Key 的 scope 无关。</p>
 <hr>
 <h3 id="flow">对接流程说明</h3>
-<ol><li>商户服务端调用接口<a href="#create-fiat-payout-order"><strong>创建法币代付订单</strong></a>。Paypaz 从商户法币账户（CNY）冻结代付金额与手续费，返回订单快照，其中包含 <code>orderNo</code> 和托管页地址 <code>hostedUrl</code>。</li><li>商户把 <code>hostedUrl</code> 交给这笔订单的收款用户。收款用户在托管页查看进度或反馈问题。</li><li>收款服务商接单、付款，Paypaz 推送<a href="#webhook"><strong>Webhook</strong></a>。商户也可以用<a href="#query-fiat-payout-order"><strong>查询法币代付订单详情</strong></a>或<a href="#query-fiat-payout-order-list"><strong>查询法币代付订单列表</strong></a>跟进。</li><li>服务商提交足额付款后订单直接成功，商户无需确认到账。商户不能发起申诉：订单申诉中，或收款服务商对成功订单发起的完成后申诉处理中，商户在商户后台「法币收款/付款 › 法币付款记录」补充材料，暂不提供 OpenAPI。</li></ol>
+<ol><li>商户服务端调用接口<a href="#create-fiat-payout-order"><strong>创建法币代付订单</strong></a>。Paypaz 从商户法币账户（CNY）冻结代付金额与手续费，返回订单快照，其中包含 <code>orderNo</code> 和托管页地址 <code>hostedUrl</code>。</li><li>商户把 <code>hostedUrl</code> 交给这笔订单的收款用户。收款用户在托管页查看出金进度与结果，不需要做任何操作。</li><li>收款服务商接单、付款，Paypaz 推送<a href="#webhook"><strong>Webhook</strong></a>。商户也可以用<a href="#query-fiat-payout-order"><strong>查询法币代付订单详情</strong></a>或<a href="#query-fiat-payout-order-list"><strong>查询法币代付订单列表</strong></a>跟进。</li><li>服务商提交足额付款后订单直接成功，商户无需确认到账。商户不能发起申诉：订单申诉中，或收款服务商对成功订单发起的完成后申诉处理中，商户在商户后台「法币收款/付款 › 法币付款记录」补充材料，暂不提供 OpenAPI。</li></ol>
 <pre>POST createFiatPayOutOrder → 冻结 CNY，返回 orderNo 与 hostedUrl
   ↓
-把 hostedUrl 交给收款用户 → 托管页查看进度或反馈问题
+把 hostedUrl 交给收款用户 → 托管页查看出金进度与结果
   ↓
 服务商接单 → Webhook accepted
   ↓
@@ -235,7 +235,7 @@
     <tr><td>createdAt</td><td>string</td><td>建单时间</td></tr>
     <tr><td>acceptDeadlineAt</td><td>string</td><td>接单截止时间，建单（派单）后 30 分钟。此时间前未接单，订单被拒绝并解冻</td></tr>
     <tr><td>paymentDeadlineAt</td><td>string | null</td><td>付款截止时间，服务商接单后才有，接单后 30 分钟</td></tr>
-    <tr><td>serverTime</td><td>string</td><td>生成本快照时的服务器时间，可用于计算倒计时</td></tr>
+    <tr><td>serverTime</td><td>string</td><td>生成本快照时的服务器时间，可用于计算距截止时间的剩余时长</td></tr>
     <tr><td>paymentTimeout</td><td>boolean</td><td>付款超时转入申诉后为 <code>true</code></td></tr>
     <tr><td>confirmationSource</td><td>string | null</td><td>完成方式：<code>partner_payment</code> 服务商付款完成 / <code>platform_ruling</code> 平台裁定。<code>merchant_portal</code>、<code>merchant_api</code> 只出现在上线前已成功的历史订单</td></tr>
     <tr><td>completedAt</td><td>string | null</td><td>成功时间</td></tr>
@@ -248,7 +248,7 @@
     <tr><td>appealSource</td><td>string | null</td><td>申诉来源，见<a href="#status"><strong>订单状态与枚举</strong></a></td></tr>
     <tr><td>appealReason</td><td>string | null</td><td>发起方填写的申诉说明原文；系统转入的申诉为空</td></tr>
     <tr><td>appealReasonCode</td><td>string | null</td><td>申诉原因代码，见<a href="#status"><strong>订单状态与枚举</strong></a></td></tr>
-    <tr><td>appealRecords</td><td>array[AppealRecordItem]</td><td>订单处理中申诉的记录，只含商户本方提交的条目，建单时为空数组。收款服务商、收款用户与平台的条目不返回，裁定结果以订单 <code>status</code>、<code>confirmationSource</code>、<code>failReason</code> 为准</td></tr>
+    <tr><td>appealRecords</td><td>array[AppealRecordItem]</td><td>订单处理中申诉的记录，只含商户本方提交的条目，建单时为空数组。收款服务商与平台的条目不返回，裁定结果以订单 <code>status</code>、<code>confirmationSource</code>、<code>failReason</code> 为准</td></tr>
     <tr><td>payments</td><td>array[PaymentItem]</td><td>付款记录，建单时为空数组</td></tr>
   </tbody>
 </table>
@@ -392,7 +392,7 @@ GET /t-api/openapi/v1/op/openapi/fiatPayOutOrderInfo?merchantOrderNo=B2026111300
     <tr><td><code>transaction.fiat.payout.rejected</code></td><td>服务商拒单，或接单超时</td><td><code>rejected</code></td><td><code>rejectReason</code>、<code>rejectedAt</code>、<code>settlementCurrency</code>、<code>releasedAmount</code></td></tr>
   </tbody>
 </table>
-<ul><li><strong>建单</strong>：成功时不推送事件，以创建接口的响应为准。</li><li><strong>不再推送的事件</strong>：<code>proof_submitted</code> 与 <code>customer_confirmed</code> 已删除；服务商提交足额付款直接推送 <code>completed</code>。完成后申诉的发起、补充材料与关闭不推送任何事件。</li><li><strong>申诉中</strong>：订单已在申诉中时，再追加材料（包括收款用户在托管页的反馈），都不会再推一次 <code>appealed</code>。</li><li><strong>解冻金额</strong>：<code>releasedAmount</code> 是解冻的 CNY，等于建单时冻结的 <code>totalDebitAmount</code>（P + F）。</li><li><strong>乱序</strong>：回调可能乱序到达，请用 <code>statusVersion</code> 丢弃比本地更旧的通知，必要时调用查询接口确认。</li></ul>
+<ul><li><strong>建单</strong>：成功时不推送事件，以创建接口的响应为准。</li><li><strong>不再推送的事件</strong>：<code>proof_submitted</code> 与 <code>customer_confirmed</code> 已删除；服务商提交足额付款直接推送 <code>completed</code>。完成后申诉的发起、补充材料与关闭不推送任何事件。</li><li><strong>批量付款</strong>：商户后台「法币收款/付款 › 批量付款」生成的订单与 Open API 订单一样推送以上事件，推送到商户配置的回调地址；<code>merchantOrderNo</code>、<code>userId</code> 取自批量文件的 <code>MERCHANT_ORDER_NO</code>、<code>CLIENT_SUB_USERID</code>。</li><li><strong>申诉中</strong>：订单已在申诉中时，再追加材料不会再推一次 <code>appealed</code>。</li><li><strong>解冻金额</strong>：<code>releasedAmount</code> 是解冻的 CNY，等于建单时冻结的 <code>totalDebitAmount</code>（P + F）。</li><li><strong>乱序</strong>：回调可能乱序到达，请用 <code>statusVersion</code> 丢弃比本地更旧的通知，必要时调用查询接口确认。</li></ul>
 <pre>{
   "eventType": "transaction.fiat.payout.completed",
   "data": {
@@ -532,7 +532,18 @@ GET /t-api/openapi/v1/op/openapi/fiatPayOutOrderInfo?merchantOrderNo=B2026111300
 <p>创建接口的原因是英文，查询接口的原因是中文，都不随 <code>Accept-Language</code> 切换，只有外层模板「参数 … 不合法」/ <code>Invalid parameter …</code> 随语言变化。</p>
 <hr>
 <h3 id="rules">金额与校验</h3>
-<ul><li><strong>金额区间</strong>：平台配置的闭区间，默认 1000–100000 CNY，以 <code>500105104</code> 响应里的 <code>minAmount</code>、<code>maxAmount</code> 为准。</li><li><strong>手续费</strong>：按订单金额 P 计算，受理时写入订单快照，之后修改配置不重算。订单不使用汇率，也不产生任何 USDT 金额。<ul><li>按比例时 F = P × 费率，向上取整到 2 位小数；单笔固定时 F 为配置的 CNY 金额。</li><li>冻结金额 = 成功扣划金额 = P + F。</li></ul></li><li><strong>示例</strong>：100,000 CNY，代付手续费 0.5% → F <code>500.00</code>，冻结 <code>100500.00</code> CNY；1,001 CNY、费率 0.33% → F <code>3.31</code>。</li><li><strong>冻结</strong>：从法币账户 CNY 可用余额一次冻结 P + F。不足时返回 <code>500105109</code>，不建单、不部分冻结。Open API 下单、商户后台批量付款与兑换转出共用同一可用余额。</li><li><strong>客户在途限制</strong>：同一证件类型 + 规范化证件号，在任意商户下只要有一笔未终态的 Open API 代付（待接单、待付款、申诉中），就不能再下一笔，返回 <code>500105105</code>。商户后台批量付款生成的订单不占用名额。</li><li><strong>区分大小写</strong>：<code>bankCode</code>、<code>fiatCurrency</code>、<code>idType</code> 和列表的 <code>status</code> 都区分大小写，<code>returnUrl</code> 须以小写 <code>https://</code> 开头。</li><li><strong>校验顺序</strong>：<ul><li>签名 → IP 白名单 → scope → 字段格式（<code>500100000</code>）→ 限频（<code>429100000</code>）→ 幂等重放。</li><li>业务校验依次为：<code>500105101</code> → 空的 <code>returnUrl</code>（<code>500105102</code>）→ 证件号（<code>500105102</code>）→ <code>500105103</code> → <code>500105106</code> → <code>500105104</code> → <code>500105105</code> → <code>500105107</code> / <code>500105108</code> → <code>500105109</code>。</li></ul></li><li><strong>托管页</strong>：<ul><li>地址加 <code>lang=en</code> 显示英文，<code>lang=zh</code> 显示中文；不带时沿用收款用户上次在页面上的选择，默认中文。</li><li>页面每 5 秒刷新一次。</li><li>待接单与待付款都显示为「待付款」；已拒绝显示为失败（未接单）。托管页不提供确认到账。</li><li>倒计时跟随当前阶段的截止时间。</li><li>收款用户只能反馈一次问题。</li><li>传了 <code>returnUrl</code> 时，所有状态下都显示「返回商户」按钮。</li></ul></li></ul>
+<ul><li><strong>金额区间</strong>：平台配置的闭区间，默认 1000–100000 CNY，以 <code>500105104</code> 响应里的 <code>minAmount</code>、<code>maxAmount</code> 为准。</li><li><strong>手续费</strong>：按订单金额 P 计算，受理时写入订单快照，之后修改配置不重算。订单不使用汇率，也不产生任何 USDT 金额。<ul><li>按比例时 F = P × 费率，向上取整到 2 位小数；单笔固定时 F 为配置的 CNY 金额。</li><li>冻结金额 = 成功扣划金额 = P + F。</li></ul></li><li><strong>示例</strong>：100,000 CNY，代付手续费 0.5% → F <code>500.00</code>，冻结 <code>100500.00</code> CNY；1,001 CNY、费率 0.33% → F <code>3.31</code>。</li><li><strong>冻结</strong>：从法币账户 CNY 可用余额一次冻结 P + F。不足时返回 <code>500105109</code>，不建单、不部分冻结。Open API 下单、商户后台批量付款与兑换转出共用同一可用余额。</li><li><strong>客户在途限制</strong>：同一证件类型 + 规范化证件号，在任意商户下只要有一笔未终态的 Open API 代付（待接单、待付款、申诉中），就不能再下一笔，返回 <code>500105105</code>。商户后台批量付款生成的订单不占用名额。</li><li><strong>区分大小写</strong>：<code>bankCode</code>、<code>fiatCurrency</code>、<code>idType</code> 和列表的 <code>status</code> 都区分大小写，<code>returnUrl</code> 须以小写 <code>https://</code> 开头。</li><li><strong>校验顺序</strong>：<ul><li>签名 → IP 白名单 → scope → 字段格式（<code>500100000</code>）→ 限频（<code>429100000</code>）→ 幂等重放。</li><li>业务校验依次为：<code>500105101</code> → 空的 <code>returnUrl</code>（<code>500105102</code>）→ 证件号（<code>500105102</code>）→ <code>500105103</code> → <code>500105106</code> → <code>500105104</code> → <code>500105105</code> → <code>500105107</code> / <code>500105108</code> → <code>500105109</code>。</li></ul></li><li><strong>托管页</strong>：<ul><li>地址加 <code>lang=en</code> 显示英文，<code>lang=zh</code> 显示中文；不带时沿用收款用户上次在页面上的选择，默认中文。</li><li>页面每 5 秒刷新一次。</li><li>页面只展示出金进度与结果，不提供订单操作，见<a href="#hosted-page"><strong>托管页页面状态</strong></a>。收款用户有问题请联系商户。</li><li>传了 <code>returnUrl</code> 时，所有订单页面都显示「返回商户」按钮，在当前窗口跳转；没传则不显示。</li></ul></li></ul>
+<h4 id="hosted-page">托管页页面状态</h4>
+<table>
+  <thead><tr><th>页面</th><th>对应的订单状态</th><th>展示内容</th></tr></thead>
+  <tbody>
+    <tr><td>出金申请已提交</td><td><code>pending_accept</code>、<code>pending_payment</code></td><td>金额、进度、订单号、申请时间、收款账户</td></tr>
+    <tr><td>正在核实付款情况</td><td><code>appealed</code></td><td>同上。不区分申诉来源</td></tr>
+    <tr><td>出金成功</td><td><code>completed</code>，包括完成后申诉处理中</td><td>另有完成时间；有有效付款时，还显示付款凭证提交时间与付款记录，可查看银行转账凭证</td></tr>
+    <tr><td>出金失败</td><td><code>failed</code>、<code>rejected</code></td><td>另有失败时间与失败原因：<code>rejected</code> 为「服务商未接单」，<code>failed</code> 为「平台核实未付款或已全额退回」</td></tr>
+    <tr><td>链接无效</td><td>token 缺失、被改动或已过期（订单终态 30 天后），或订单不存在</td><td>只提示链接无效，不显示订单信息，也没有「返回商户」</td></tr>
+  </tbody>
+</table>
 
 </main>
 </div>

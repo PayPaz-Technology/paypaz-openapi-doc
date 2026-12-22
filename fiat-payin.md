@@ -96,10 +96,10 @@ POST /t-api/openapi/v1/op/openapi/createFiatPayInOrder
 | name        | string | true  | 1–64 字                         | 客户姓名  | 去首尾空格                                                    |
 | idType      | string | true  | `ID_CARD` / `PASSPORT`         | 证件类型  | 区分大小写，见[**KYC 枚举**](#kyc)                               |
 | idNo        | string | true  | 1–64 位                         | 证件号   | 入库前去掉空格并转大写                                        |
-| country     | string | true  | `CN` / `HK` / `MO` / `TW`      | 国家或地区 | 区分大小写                                                    |
+| country     | string | false | 仅 `CN`                         | 国家或地区 | 区分大小写。选填，不传则不做国家匹配，可以分到设置了国家条件的收款卡                       |
 | ethnicity   | string | false | `01`–`56`                      | 民族    | GB/T 3304 两位编码。不传则不会分到设置了民族条件的收款卡                        |
 | dateOfBirth | string | false | `YYYY-MM-DD`                   | 出生日期  | 按 Asia/Shanghai 的当天校验，不能晚于当天。不传则不会分到设置了年龄条件的收款卡             |
-| birthPlace  | string | 见说明 | 31 个省级编码                       | 出生地   | GB/T 2260 省级 6 位码，只接受中国大陆 31 个省级行政区，见[**出生地 birthPlace**](#birth-place)。上线后新开通法币代收的商户必传；上线前已开通的商户有 1 个月过渡期，期间可不传，过渡期结束后改为必传。不传则不会分到设置了出生地条件的收款卡 |
+| birthPlace  | string | false | 31 个省级编码                       | 出生地   | GB/T 2260 省级 6 位码，只接受中国大陆 31 个省级行政区，见[**出生地 birthPlace**](#birth-place)。选填，不传则不做出生地匹配，可以分到设置了出生地条件的收款卡 |
 
 - `name`、`idNo`、`userId` 的 64 位上限按去空格前的原文计算。
 - 枚举、日期、URL、长度不合法时返回参数错误 `500100000`，`msg` 指出字段，见[**参数不合法**](#invalid-params)。
@@ -159,7 +159,7 @@ _响应信息主体_
 | feeAmount         | string | `SUCCEEDED`           | 代收手续费，两位小数，币种同 `settlementCurrency`。为 0 时返回 `"0.00"`                                       |
 | netCreditAmount   | string | `SUCCEEDED`           | 净入账，两位小数。CNY 订单为 `fiatAmount − feeAmount`；USDT 历史订单为原入账 USDT 减手续费                         |
 | completedAt       | string | `SUCCEEDED`           | 确认收款或裁定生效的时间                                                                           |
-| refundAmount      | string | `REFUNDED`            | 退款金额 CNY，两位小数。上线后的订单按全额退款处理，等于 `fiatAmount`；上线前已退款的历史订单为当时记录的退款金额                  |
+| refundAmount      | string | `REFUNDED`            | 退款金额 CNY，两位小数，为运营裁定已退款时录入的金额，可能与 `fiatAmount` 不同。历史订单为当时记录的退款金额                  |
 | refundedAt        | string | `REFUNDED`            | 运营裁定已退款的时间                                                                               |
 | failReason        | string | `FAILED`              | `USER_NOT_PAID` / `FORGED_PROOF` / `WRONG_ACCOUNT` / `OTHER`                           |
 | failedAt          | string | `FAILED`              | 失败时间                                                                                   |
@@ -191,7 +191,7 @@ _响应信息主体_
 - **分配收款卡**：
   - 订单只在商户配置指定的收款服务商的卡中分配，不会改派给其他收款服务商。指定的收款服务商账号停用、代收业务已关闭、代收暂停接单或未配置服务商手续费时，返回场景⑤。
   - 按单笔金额、国家、出生地、民族、年龄匹配收款卡，多张卡都匹配时按「最久未被分配」轮询。
-  - 卡上没配的条件视为不限。卡配了某个条件而本单没传对应资料，视为不命中该卡。
+  - 卡上没配的条件视为不限。本单没传国家或出生地时，不做对应条件的匹配；没传民族或出生日期，而卡设置了民族或年龄条件时，视为不命中该卡。
 - **资质命中的卡都不可用时**，按优先级只返回一个原因：不在服务时间或本时段剩余额度不足（③）＞ 卡已停用（⑤）。下单不校验收款服务商的余额。
 - **服务时间**：按北京时间计算，含开始时刻、不含结束时刻。服务时间内都可以分配新订单，服务时间外不分配。
 - **场景③ 推荐时段**：有可推荐的下一时段时，`data` 带 `startTime` / `endTime`，格式为 `HH:mm`，不带日期。取所有资质命中且启用的收款卡中最早开始的时段：当天的时段还没开始就推荐当天，否则推荐次日。
@@ -367,7 +367,7 @@ POST /t-api/openapi/v1/op/openapi/fiatPayInOrders
 | `transaction.fiat.payin.proof_submitted`  | 用户提交凭证，进入待核验                              | `proofSubmittedAt`                                         |
 | `transaction.fiat.payin.appealed`         | 进入申诉中（收款服务商发起）                            | `appealType`、`appealedAt`                                  |
 | `transaction.fiat.payin.completed`        | 确认收款，或裁定「无异常 / 资金已到账」后自动结算                | `settlementCurrency`、`feeAmount`、`netCreditAmount`、`completedAt` |
-| `transaction.fiat.payin.refunded`         | 运营裁定已退款                                   | `refundAmount`、`refundedAt`                                 |
+| `transaction.fiat.payin.refunded`         | 运营裁定已退款                                   | `refundAmount`（运营裁定时录入的退款金额）、`refundedAt`                   |
 | `transaction.fiat.payin.cancelled`        | 运营在管理系统取消待付款订单                            | `cancelReason`、`cancelledAt`                               |
 | `transaction.fiat.payin.failed`           | 裁定资金未到账                                   | `failReason`、`failedAt`                                    |
 
@@ -399,6 +399,7 @@ POST /t-api/openapi/v1/op/openapi/fiatPayInOrders
 - **`cancelled` 的时机**：运营取消后推送，`cancelledAt` 为实际取消时间。订单不会因超过付款时限而自动取消，也不会因此推送。
 - **去重**：回调不带事件 ID，请按 `orderNo + eventType` 去重。
 - **`completed` 的内容**：金额为 CNY 口径，`feeAmount` 为代收手续费，`netCreditAmount = fiatAmount − feeAmount`；不含任何汇率、收款服务商信息与收款服务商手续费。
+- **`refunded` 的内容**：`refundAmount` 为运营裁定已退款时录入的退款金额（CNY），可能与 `fiatAmount` 不同，对账请以它为准；`refundedAt` 为裁定时间。
 
 ---
 
@@ -432,11 +433,8 @@ POST /t-api/openapi/v1/op/openapi/fiatPayInOrders
 | 值    | 含义   |
 | ---- | ---- |
 | `CN` | 中国大陆 |
-| `HK` | 中国香港 |
-| `MO` | 中国澳门 |
-| `TW` | 中国台湾 |
 
-收款卡的国家条件目前只能配置为 `CN` 或不限，因此 `HK`、`MO`、`TW` 的客户只能分到没有设置国家条件的卡。
+目前只接受 `CN`，传其他值按参数错误拒单。选填，不传则不做国家匹配。
 
 #### 出生地 birthPlace（GB/T 2260） {#birth-place}
 
@@ -478,17 +476,16 @@ POST /t-api/openapi/v1/op/openapi/fiatPayInOrders
 
 业务拒绝仍是 HTTP 200，用 body 的 `code` 区分。`Accept-Language` 的首选语言为 `zh-CN` 时 `msg` 为中文，其余为英文。除下面注明的情况外，`data` 为 `null`。请按错误码处理，不要改写文案含义。
 
-创建、单笔查询、分页查询共用下面这些码。不要复用加密货币支付订单的 `500105033`–`500105035`。`500105047` 只在充币地址接口中出现（未开通 Meta Trader），法币收款不再返回。
+创建、单笔查询、分页查询共用下面这些码。不要复用加密货币支付订单的 `500105033`–`500105035`。
 
 #### 建单拒绝 {#create-rejections}
 
 | 场景         | code        | 含义                                                                                    | 中文 msg                     | English msg                                                                          |
 | ---------- | ----------- | ------------------------------------------------------------------------------------- | -------------------------- | ------------------------------------------------------------------------------------ |
-| ① 重复下单     | `500105047` | 已取消：同一客户不限笔数下单，下单不再返回此码                                                                            | —                          | —                                                                                    |
 | ② 资质不匹配    | `500105048` | 商户配置指定的收款服务商下，没有任何收款卡（含停用的卡）同时满足单笔金额、国家、出生地、民族、年龄；当前没有任何收款卡时也返回此码。金额已在平台区间内、但落不进任何卡的单笔区间，也走这个码 | 不满足服务商要求，请联系客服。            | Does not meet the service provider's requirements. Please contact support.           |
 | ③ 暂停且有下一时段 | `500105049` | 命中的卡不在服务时间，或本时段剩余额度不足以容纳本单，并且能算出下一可服务时段。`data.startTime` / `data.endTime` 为 `HH:mm` | 当前时段服务暂停，请于 09:00 - 17:00 再试。 | Service is paused for the current period. Please try again between 09:00 and 17:00. |
 | ③ 暂停且无下一时段 | `500105049` | 与上一行同一错误码。没有可推荐时段时 `data` 为 `null`，文案不同                                               | 当前时段服务暂停，请稍后再试。            | Service is paused for the current period. Please try again later.                   |
-| ④ 服务繁忙     | `500105050` | 建单需要排队的锁（同一商户订单号、同一收款服务商）5 秒内没拿到。不再因收款服务商余额不足返回此码                                                   | 当前服务繁忙，请联系客服，稍后再试。         | The service is busy. Please contact customer support or try again later.            |
+| 服务繁忙       | `500105050` | 建单需要排队的锁（同一商户订单号、同一收款服务商）5 秒内没拿到                                                                   | 当前服务繁忙，请联系客服，稍后再试。         | The service is busy. Please contact customer support or try again later.            |
 | ⑤ 服务不可用    | `500105051` | 指定的收款服务商账号停用、代收业务已关闭、代收暂停接单或未配置服务商手续费；或资质命中的卡都已停用                                         | 当前服务不可用，请联系客服              | The service is unavailable. Please contact customer support.                         |
 | ⑥ 金额不合法    | `500105052` | 金额不是整数、不在平台区间 200,000–500,000 内，或 `fiatAmount` 无法解析成数字。区间写在文案里，不随收款卡的单笔区间变化             | 入金金额需为 200,000 - 500,000 CNY 之间的整数 | The deposit amount must be a whole number between 200,000 and 500,000 CNY.          |
 | ⑦ 未开通      | `500105053` | 该商户没有启用中的法币收款配置                                                             | 服务暂未开通，请联系客服。              | Service is not available. Please contact customer support.                          |
@@ -541,13 +538,11 @@ POST /t-api/openapi/v1/op/openapi/fiatPayInOrders
 | 创建 | `customer.idType must be ID_CARD or PASSPORT`                        | 证件类型不是这两个值                                 |
 | 创建 | `customer.idNo must not be blank`                                    | 证件号为空                                      |
 | 创建 | `customer.idNo length must be at most 64`                            | 证件号超过 64 位                                 |
-| 创建 | `customer.country must not be blank`                                 | 国家为空                                       |
-| 创建 | `customer.country must be CN, HK, MO or TW`                          | 国家不在这四个值里                                  |
+| 创建 | `customer.country must be CN`                                        | 国家传了 `CN` 以外的值                              |
 | 创建 | `customer.ethnicity is invalid`                                      | 民族不是空或 `01`–`56`                           |
 | 创建 | `customer.dateOfBirth must be YYYY-MM-DD`                            | 出生日期格式不对，或不是合法日期                           |
 | 创建 | `customer.dateOfBirth must not be after today`                       | 出生日期晚于 Asia/Shanghai 的当天                   |
 | 创建 | `customer.birthPlace must be a mainland China province code (GB/T 2260)` | 出生地不在[**出生地 birthPlace**](#birth-place)的 31 个编码内 |
-| 创建 | `customer.birthPlace must not be blank`                              | 该商户已要求必传出生地，但请求未传                          |
 | 创建 | `returnUrl must not be blank`                                        | 返回地址为空                                     |
 | 创建 | `returnUrl length must be at most 1024`                              | 返回地址超过 1024                                |
 | 创建 | `returnUrl must start with http:// or https://`                      | 返回地址不是 http(s) URL                         |
@@ -559,7 +554,7 @@ POST /t-api/openapi/v1/op/openapi/fiatPayInOrders
 ```json
 {
   "code": 500100000,
-  "msg": "customer.country must be CN, HK, MO or TW",
+  "msg": "customer.country must be CN",
   "data": null
 }
 ```
@@ -581,8 +576,8 @@ POST /t-api/openapi/v1/op/openapi/fiatPayInOrders
   - 语言跟随浏览器，`zh` 开头显示中文，其余显示英文；页面上可以手动切换。链接不带语言参数。
   - 收银台没有申诉入口。
   - 签名被改动、订单不存在或接口请求失败时，显示「链接无效」，且没有返回商户按钮。
-  - 页面每 10 秒刷新一次状态。凭证提交满 30 分钟仍在处理中时，显示超时提示。
-  - 「返回商户」按钮只出现在终态页，以及处理中超时之后。
+  - 页面每 10 秒刷新一次状态。凭证提交满 30 分钟仍在处理中时，显示超时提示，订单状态不变。
+  - 「返回商户」按钮出现在处理中页与终态页，付款页没有。
   - 「返回商户」通过顶层窗口跳转。以 iframe 嵌入且设置了 `sandbox` 时，需要允许顶层跳转（`allow-top-navigation`）。
   - `checkoutUrl` 只发给本单用户。
 - **申诉与补充材料**：申诉只由收款服务商对待核验的订单发起，商户不能发起申诉。订单申诉中，或收款服务商对成功订单发起的完成后申诉处理中，商户可在商户后台「法币收款/付款 › 法币收款记录」补充材料，不在这组 OpenAPI 里。

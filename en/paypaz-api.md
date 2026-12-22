@@ -7,7 +7,9 @@ All endpoints below require signature authentication.
 ### Withdrawal Integration Flow
 1. Call [**Get All Networks**](base-data-api.md#get-all-networks) to retrieve supported chain information.
 2. Call [**Get Token Configuration for a Token**](base-data-api.md#get-token-config) to retrieve deposit and withdrawal settings for the token.
-3. Before initiating a withdrawal, call [**Query Assets by tokenId**](#query-user-asset) to check whether the master account balance (sub-account balances are managed by the merchant) meets the withdrawal amount.
+3. Before initiating a withdrawal or a fiat pay-out, call [**Query Assets by tokenId**](#query-user-asset) to check that the master account balance is sufficient (sub-account balances are managed by the merchant):
+   - Withdrawal: check the token account balance (`total` / `locked` / `available`).
+   - Fiat pay-out: check the fiat account balance (`fiatTotal` / `fiatLocked` / `fiatAvailable`, CNY).
 4. Call [**Create Withdrawal by UID**](#create-withdraw-order) to create a withdrawal order.
 5. You receive webhook notifications from Paypaz.  
    **Important:** Configure a callback URL and subscribe to the following events:
@@ -21,7 +23,7 @@ All endpoints below require signature authentication.
 
 ### 1.GET Query Assets by tokenId {#query-user-asset}
 
-Returns asset information for a specific token or all tokens.
+Returns asset information for a specific token or all tokens, together with the balance of the merchant's fiat account (CNY).
 
 GET /t-api/openapi/v1/op/openapi/assets
 
@@ -35,12 +37,52 @@ Staging environment: `tokenId`: USDT, `chainId`: TRON
 | ------- | ----- | ------ | -- | ---- |
 | tokenId | query | string | No | Token ID |
 
+- Without `tokenId`, all tokens with a balance above 0 are returned. If no token has a balance, USDT and USDC are returned with a balance of 0.
+- With a `tokenId` that has no balance, `data` is `null`. To check only the fiat account balance, omit `tokenId`.
+
 > Response Example
 
 > 200 Response
 
-```
-{"code":200,"msg":"success","data":[{"id":"1953034545579294720","accountId":"1951221207996780544","tokenId":"USDT","userId":"468001460","total":"0.070013132010012112","assetTotal":"0.070013132010012112","availableAssetTotal":"0.070013132010012112","marketPrice":"0","locked":"0","available":"0.070013132010012112","indebted":"0","createdAt":"1754474695950","updatedAt":"1754559221966","accountType":1},{"id":"1953010034274480128","accountId":"1951221207996780544","tokenId":"BNB","userId":"468001460","total":"1","assetTotal":"799.31","availableAssetTotal":"798.51069","marketPrice":"799.31","locked":"0.001","available":"0.999","indebted":"0","createdAt":"1754468851999","updatedAt":"1754559160300","accountType":1},{"id":"1952934600546816000","accountId":"1951221207996780544","tokenId":"TBSC_BNB","userId":"468001460","total":"0.272193990000000101","assetTotal":"0.272193990000000101","availableAssetTotal":"0.272098890000000101","marketPrice":"0","locked":"0.0000951","available":"0.272098890000000101","indebted":"0","createdAt":"1754450867197","updatedAt":"1754920359479","accountType":1}]}
+```json
+{
+  "code": 200,
+  "msg": "success",
+  "data": [
+    {
+      "id": "1953034545579294720",
+      "accountId": "1951221207996780544",
+      "tokenId": "USDT",
+      "userId": "468001460",
+      "total": "1200.5",
+      "locked": "100",
+      "available": "1100.5",
+      "indebted": "0",
+      "createdAt": "1754474695950",
+      "updatedAt": "1754559221966",
+      "accountType": 1,
+      "fiatTotal": "50000.00",
+      "fiatLocked": "10050.00",
+      "fiatAvailable": "39950.00"
+    },
+    {
+      "id": "1953010034274480128",
+      "accountId": "1951221207996780544",
+      "tokenId": "USDC",
+      "userId": "468001460",
+      "total": "20",
+      "locked": "0",
+      "available": "20",
+      "indebted": "0",
+      "createdAt": "1754474695950",
+      "updatedAt": "1754559221966",
+      "accountType": 1,
+      "fiatTotal": "50000.00",
+      "fiatLocked": "10050.00",
+      "fiatAvailable": "39950.00"
+    }
+  ]
+}
 ```
 
 #### Response Schema
@@ -63,12 +105,19 @@ _Response body_
 | accountId | string | false | none | Account ID |
 | tokenId | string | false | none | none |
 | userId | string | false | none | none |
-| total | string | false | none | Total assets |
-| locked | string | false | none | Locked assets |
-| available | string | false | none | Available assets |
+| total | string | false | none | Token account: total assets |
+| locked | string | false | none | Token account: locked assets |
+| available | string | false | none | Token account: available assets |
 | indebted | string | false | none | Indebted assets |
 | createdAt | string | false | none | Created at |
 | updatedAt | string | false | none | Updated at |
+| accountType | integer(int32) | false | none | Account type: 1 spot |
+| fiatTotal | string | false | none | Fiat account: CNY balance including the frozen part, 2 decimals |
+| fiatLocked | string | false | none | Fiat account: frozen CNY, covering fiat pay-outs in progress and CNY → USDT exchanges pending review, 2 decimals |
+| fiatAvailable | string | false | none | Fiat account: available CNY, equal to `fiatTotal` − `fiatLocked`, 2 decimals |
+
+- `total`, `locked` and `available` only describe the balance of that token in the token account. Withdrawals only use the token account.
+- `fiatTotal`, `fiatLocked` and `fiatAvailable` describe the merchant's fiat account. They have nothing to do with the token of the element and are the same on every element; a merchant without a fiat account gets `0.00`. Before creating a [**fiat pay-out**](fiat-payout.md), make sure `fiatAvailable` covers the pay-out amount plus the fee.
 
 ---
 

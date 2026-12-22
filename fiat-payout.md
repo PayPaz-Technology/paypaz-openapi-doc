@@ -9,14 +9,14 @@ API Key 必须勾选 **Fiat Pay-out**（scope 键 `fiatPayOut`），否则三个
 ### 对接流程说明 {#flow}
 
 1. 商户服务端调用接口[**创建法币代付订单**](#create-fiat-payout-order)。Paypaz 从商户法币账户（CNY）冻结代付金额与手续费，返回订单快照，其中包含 `orderNo` 和托管页地址 `hostedUrl`。
-2. 商户把 `hostedUrl` 交给这笔订单的收款用户。收款用户在托管页查看进度或反馈问题。
+2. 商户把 `hostedUrl` 交给这笔订单的收款用户。收款用户在托管页查看出金进度与结果，不需要做任何操作。
 3. 收款服务商接单、付款，Paypaz 推送[**Webhook**](#webhook)。商户也可以用[**查询法币代付订单详情**](#query-fiat-payout-order)或[**查询法币代付订单列表**](#query-fiat-payout-order-list)跟进。
 4. 服务商提交足额付款后订单直接成功，商户无需确认到账。商户不能发起申诉：订单申诉中，或收款服务商对成功订单发起的完成后申诉处理中，商户在商户后台「法币收款/付款 › 法币付款记录」补充材料，暂不提供 OpenAPI。
 
 ```
 POST createFiatPayOutOrder → 冻结 CNY，返回 orderNo 与 hostedUrl
   ↓
-把 hostedUrl 交给收款用户 → 托管页查看进度或反馈问题
+把 hostedUrl 交给收款用户 → 托管页查看出金进度与结果
   ↓
 服务商接单 → Webhook accepted
   ↓
@@ -196,7 +196,7 @@ POST /t-api/openapi/v1/op/openapi/createFiatPayOutOrder
 | createdAt              | string                   | 建单时间                                                                             |
 | acceptDeadlineAt       | string                   | 接单截止时间，建单（派单）后 30 分钟。此时间前未接单，订单被拒绝并解冻                                         |
 | paymentDeadlineAt      | string \| null           | 付款截止时间，服务商接单后才有，接单后 30 分钟                                                      |
-| serverTime             | string                   | 生成本快照时的服务器时间，可用于计算倒计时                                                          |
+| serverTime             | string                   | 生成本快照时的服务器时间，可用于计算距截止时间的剩余时长                                                   |
 | paymentTimeout         | boolean                  | 付款超时转入申诉后为 `true`                                                               |
 | confirmationSource     | string \| null           | 完成方式：`partner_payment` 服务商付款完成 / `platform_ruling` 平台裁定。`merchant_portal`、`merchant_api` 只出现在上线前已成功的历史订单 |
 | completedAt            | string \| null           | 成功时间                                                                             |
@@ -209,7 +209,7 @@ POST /t-api/openapi/v1/op/openapi/createFiatPayOutOrder
 | appealSource           | string \| null           | 申诉来源，见[**订单状态与枚举**](#status)                                                     |
 | appealReason           | string \| null           | 发起方填写的申诉说明原文；系统转入的申诉为空                                                          |
 | appealReasonCode       | string \| null           | 申诉原因代码，见[**订单状态与枚举**](#status)                                                   |
-| appealRecords          | array[AppealRecordItem]  | 订单处理中申诉的记录，只含商户本方提交的条目，建单时为空数组。收款服务商、收款用户与平台的条目不返回，裁定结果以订单 `status`、`confirmationSource`、`failReason` 为准 |
+| appealRecords          | array[AppealRecordItem]  | 订单处理中申诉的记录，只含商户本方提交的条目，建单时为空数组。收款服务商与平台的条目不返回，裁定结果以订单 `status`、`confirmationSource`、`failReason` 为准 |
 | payments               | array[PaymentItem]       | 付款记录，建单时为空数组                                                                    |
 
 响应不含汇率、任何 USDT 金额（上线前的历史订单除外）、收款服务商手续费和收款服务商信息。
@@ -391,7 +391,8 @@ POST /t-api/openapi/v1/op/openapi/fiatPayOutOrders
 
 - **建单**：成功时不推送事件，以创建接口的响应为准。
 - **不再推送的事件**：`proof_submitted` 与 `customer_confirmed` 已删除；服务商提交足额付款直接推送 `completed`。完成后申诉的发起、补充材料与关闭不推送任何事件。
-- **申诉中**：订单已在申诉中时，再追加材料（包括收款用户在托管页的反馈），都不会再推一次 `appealed`。
+- **批量付款**：商户后台「法币收款/付款 › 批量付款」生成的订单与 Open API 订单一样推送以上事件，推送到商户配置的回调地址；`merchantOrderNo`、`userId` 取自批量文件的 `MERCHANT_ORDER_NO`、`CLIENT_SUB_USERID`。
+- **申诉中**：订单已在申诉中时，再追加材料不会再推一次 `appealed`。
 - **解冻金额**：`releasedAmount` 是解冻的 CNY，等于建单时冻结的 `totalDebitAmount`（P + F）。
 - **乱序**：回调可能乱序到达，请用 `statusVersion` 丢弃比本地更旧的通知，必要时调用查询接口确认。
 
@@ -565,7 +566,15 @@ POST /t-api/openapi/v1/op/openapi/fiatPayOutOrders
 - **托管页**：
   - 地址加 `lang=en` 显示英文，`lang=zh` 显示中文；不带时沿用收款用户上次在页面上的选择，默认中文。
   - 页面每 5 秒刷新一次。
-  - 待接单与待付款都显示为「待付款」；已拒绝显示为失败（未接单）。托管页不提供确认到账。
-  - 倒计时跟随当前阶段的截止时间。
-  - 收款用户只能反馈一次问题。
-  - 传了 `returnUrl` 时，所有状态下都显示「返回商户」按钮。
+  - 页面只展示出金进度与结果，不提供订单操作，见[**托管页页面状态**](#hosted-page)。收款用户有问题请联系商户。
+  - 传了 `returnUrl` 时，所有订单页面都显示「返回商户」按钮，在当前窗口跳转；没传则不显示。
+
+#### 托管页页面状态 {#hosted-page}
+
+| 页面         | 对应的订单状态                                        | 展示内容                                             |
+| ---------- | ---------------------------------------------- | ------------------------------------------------ |
+| 出金申请已提交    | `pending_accept`、`pending_payment`             | 金额、进度、订单号、申请时间、收款账户                              |
+| 正在核实付款情况   | `appealed`                                     | 同上。不区分申诉来源                                       |
+| 出金成功       | `completed`，包括完成后申诉处理中                          | 另有完成时间；有有效付款时，还显示付款凭证提交时间与付款记录，可查看银行转账凭证           |
+| 出金失败       | `failed`、`rejected`                            | 另有失败时间与失败原因：`rejected` 为「服务商未接单」，`failed` 为「平台核实未付款或已全额退回」 |
+| 链接无效       | token 缺失、被改动或已过期（订单终态 30 天后），或订单不存在             | 只提示链接无效，不显示订单信息，也没有「返回商户」                        |

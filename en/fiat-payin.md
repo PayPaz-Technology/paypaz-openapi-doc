@@ -96,10 +96,10 @@ POST /t-api/openapi/v1/op/openapi/createFiatPayInOrder
 | name | string | true | 1–64 chars | Customer name; leading and trailing spaces are trimmed |
 | idType | string | true | `ID_CARD` / `PASSPORT` | Case-sensitive, see [**KYC enums**](#kyc) |
 | idNo | string | true | 1–64 chars | Spaces are removed and letters upper-cased before storage |
-| country | string | true | `CN` / `HK` / `MO` / `TW` | Case-sensitive |
+| country | string | false | `CN` only | Case-sensitive. Optional: if omitted, no country matching is done and the order can be assigned to a card with a country condition |
 | ethnicity | string | false | `01`–`56` | GB/T 3304 two-digit code. If omitted, the order is never assigned to a card with an ethnicity condition |
 | dateOfBirth | string | false | `YYYY-MM-DD` | Must not be later than today in Asia/Shanghai. If omitted, the order is never assigned to a card with an age condition |
-| birthPlace | string | see description | 31 province codes | GB/T 2260 province-level 6-digit code; only the 31 provincial divisions of mainland China are accepted, see [**birthPlace**](#birth-place). Required for merchants that enable Fiat Pay-in after this release. Merchants enabled before the release have a one-month transition period in which it may be omitted; after that it becomes required. If omitted, the order is never assigned to a card with a place-of-birth condition |
+| birthPlace | string | false | 31 province codes | GB/T 2260 province-level 6-digit code; only the 31 provincial divisions of mainland China are accepted, see [**birthPlace**](#birth-place). Optional: if omitted, no place-of-birth matching is done and the order can be assigned to a card with a place-of-birth condition |
 
 - The 64-character limits on `name`, `idNo` and `userId` apply to the raw value before trimming.
 - An invalid enum, date, URL or length returns `500100000` with the field named in `msg`; see [**Invalid parameters**](#invalid-params).
@@ -157,7 +157,7 @@ Create, single-order query and paged query all return this structure. Fields for
 | feeAmount | string | `SUCCEEDED` | Pay-in fee, 2 decimals, in `settlementCurrency`; `"0.00"` when there is no fee |
 | netCreditAmount | string | `SUCCEEDED` | Net credit, 2 decimals: `fiatAmount − feeAmount` for CNY orders; the original USDT credit minus the fee for historical USDT orders |
 | completedAt | string | `SUCCEEDED` | When the collection was confirmed or the ruling took effect |
-| refundAmount | string | `REFUNDED` | Refund amount in CNY, 2 decimals. Orders created after the launch are refunded in full, so it equals `fiatAmount`; historical orders refunded before the launch carry the refund amount recorded then |
+| refundAmount | string | `REFUNDED` | Refund amount in CNY, 2 decimals, as entered by operations when they ruled the order refunded. It may differ from `fiatAmount`. Historical orders carry the refund amount recorded then |
 | refundedAt | string | `REFUNDED` | When operations ruled the order refunded |
 | failReason | string | `FAILED` | `USER_NOT_PAID` / `FORGED_PROOF` / `WRONG_ACCOUNT` / `OTHER` |
 | failedAt | string | `FAILED` | Failure time |
@@ -189,7 +189,7 @@ Business rules:
 - **Card assignment**:
   - The order is assigned only among the cards of the collection partner designated in the merchant configuration and is never reassigned to another partner. If the designated partner's account is disabled, its pay-in business is switched off, it has paused accepting pay-in orders, or it has no partner fee configured, scenario ⑤ is returned.
   - Cards are matched on single-order amount, country, place of birth, ethnicity and age. When several cards match, they rotate by "least recently assigned".
-  - A condition a card does not set means "no restriction". If a card sets a condition and the order lacks the matching profile field, the card does not match.
+  - A condition a card does not set means "no restriction". If the order has no country or place of birth, that condition is not matched at all. If it has no ethnicity or date of birth and the card sets an ethnicity or age condition, the card does not match.
 - **When every qualifying card is unavailable**, only one reason is returned, by priority: outside the service window or not enough quota left in the current window (③) > card disabled (⑤). Order creation does not check the partner's balance.
 - **Service window**: Beijing time, start inclusive and end exclusive. New orders can be assigned throughout the window and none outside it.
 - **Suggested window for scenario ③**: when a next window can be suggested, `data` carries `startTime` / `endTime` as `HH:mm` without a date. It is the earliest-starting window among the qualifying enabled cards: today's window if it has not started yet, otherwise tomorrow's.
@@ -365,7 +365,7 @@ The body has only `eventType` and `data`. The common fields of `data` are `order
 | `transaction.fiat.payin.proof_submitted` | The user submitted the proof; the order is verifying | `proofSubmittedAt` |
 | `transaction.fiat.payin.appealed` | The order entered an appeal (raised by the partner) | `appealType`, `appealedAt` |
 | `transaction.fiat.payin.completed` | Collection confirmed, or settled automatically after a "no abnormality / funds arrived" ruling | `settlementCurrency`, `feeAmount`, `netCreditAmount`, `completedAt` |
-| `transaction.fiat.payin.refunded` | Operations ruled the order refunded | `refundAmount`, `refundedAt` |
+| `transaction.fiat.payin.refunded` | Operations ruled the order refunded | `refundAmount` (the refund amount entered by operations), `refundedAt` |
 | `transaction.fiat.payin.cancelled` | Operations cancelled a pending-payment order in the operations console | `cancelReason`, `cancelledAt` |
 | `transaction.fiat.payin.failed` | Ruled that the funds did not arrive | `failReason`, `failedAt` |
 
@@ -397,6 +397,7 @@ The body has only `eventType` and `data`. The common fields of `data` are `order
 - **When `cancelled` is sent**: after operations cancel the order; `cancelledAt` is the actual cancellation time. Orders are never cancelled automatically when the payment deadline passes, so no event is sent for that.
 - **Deduplication**: callbacks carry no event ID. Deduplicate on `orderNo + eventType`.
 - **What `completed` contains**: amounts in CNY; `feeAmount` is the pay-in fee and `netCreditAmount = fiatAmount − feeAmount`. No exchange rate, partner details or partner fee.
+- **What `refunded` contains**: `refundAmount` is the refund amount in CNY entered by operations when they ruled the order refunded. It may differ from `fiatAmount`, so reconcile against it; `refundedAt` is the ruling time.
 
 ---
 
@@ -430,11 +431,8 @@ Each order ends in exactly one irreversible terminal state. The checkout shows v
 | Value | Meaning |
 | ---- | ---- |
 | `CN` | Mainland China |
-| `HK` | Hong Kong, China |
-| `MO` | Macao, China |
-| `TW` | Taiwan, China |
 
-A card's country condition can currently only be `CN` or unrestricted, so customers from `HK`, `MO` and `TW` can only be assigned to cards without a country condition.
+Only `CN` is accepted at the moment; any other value is rejected as an invalid parameter. The field is optional: if it is omitted, no country matching is done.
 
 #### birthPlace (GB/T 2260) {#birth-place}
 
@@ -476,17 +474,16 @@ Only the 6-digit codes of the 31 provincial divisions of mainland China are acce
 
 Business rejections still return HTTP 200 and are distinguished by `code` in the body. When the first language in `Accept-Language` is `zh-CN`, `msg` is Chinese; otherwise it is English. `data` is `null` unless noted below. Handle errors by code and do not change the meaning of the messages.
 
-Create, single-order query and paged query share the codes below. Do not reuse the crypto payment order codes `500105033`–`500105035`. `500105047` only appears in the deposit address API ("Meta Trader is not enabled"); fiat pay-in no longer returns it.
+Create, single-order query and paged query share the codes below. Do not reuse the crypto payment order codes `500105033`–`500105035`.
 
 #### Creation Rejections {#create-rejections}
 
 | Scenario | code | Meaning | Chinese msg | English msg |
 | ---------- | ----------- | ------------------------------------------------------------------------------------- | -------------------------- | ------------------------------------------------------------------------------------ |
-| ① Duplicate order | `500105047` | Removed: the same customer can place any number of orders, so order creation no longer returns this code | — | — |
 | ② Qualification mismatch | `500105048` | Among the cards of the collection partner designated in the merchant configuration, no card at all, enabled or disabled, matches the single-order amount, country, place of birth, ethnicity and age; also returned when there are no cards. An amount inside the platform range that fits no card's single-order range also gets this code | 不满足服务商要求，请联系客服。 | Does not meet the service provider's requirements. Please contact support. |
 | ③ Paused, next window known | `500105049` | The matched cards are outside their service window, or the current window does not have enough quota left for this order, and a next window can be computed. `data.startTime` / `data.endTime` are `HH:mm` | 当前时段服务暂停，请于 09:00 - 17:00 再试。 | Service is paused for the current period. Please try again between 09:00 and 17:00. |
 | ③ Paused, no next window | `500105049` | Same code as the row above. Without a suggested window `data` is `null` and the message differs | 当前时段服务暂停，请稍后再试。 | Service is paused for the current period. Please try again later. |
-| ④ Busy | `500105050` | A creation lock (same merchant order number, same collection partner) cannot be taken within 5 seconds. No longer returned for an insufficient partner balance | 当前服务繁忙，请联系客服，稍后再试。 | The service is busy. Please contact customer support or try again later. |
+| Busy | `500105050` | A creation lock (same merchant order number, same collection partner) cannot be taken within 5 seconds | 当前服务繁忙，请联系客服，稍后再试。 | The service is busy. Please contact customer support or try again later. |
 | ⑤ Unavailable | `500105051` | The designated collection partner's account is disabled, its pay-in business is switched off, it has paused accepting pay-in orders or has no partner fee configured; or every qualifying card is disabled | 当前服务不可用，请联系客服 | The service is unavailable. Please contact customer support. |
 | ⑥ Invalid amount | `500105052` | The amount is not a whole number, is outside the platform range 200,000–500,000, or `fiatAmount` cannot be parsed as a number. The range in the message is fixed and does not follow the cards' single-order ranges | 入金金额需为 200,000 - 500,000 CNY 之间的整数 | The deposit amount must be a whole number between 200,000 and 500,000 CNY. |
 | ⑦ Not enabled | `500105053` | The merchant has no enabled fiat pay-in configuration | 服务暂未开通，请联系客服。 | Service is not available. Please contact customer support. |
@@ -539,13 +536,11 @@ All three APIs check these before any business logic, in this order: missing sig
 | Create | `customer.idType must be ID_CARD or PASSPORT` | ID type is neither value |
 | Create | `customer.idNo must not be blank` | ID number is empty |
 | Create | `customer.idNo length must be at most 64` | ID number exceeds 64 characters |
-| Create | `customer.country must not be blank` | Country is empty |
-| Create | `customer.country must be CN, HK, MO or TW` | Country is not one of the four values |
+| Create | `customer.country must be CN` | Country is a value other than `CN` |
 | Create | `customer.ethnicity is invalid` | Ethnicity is neither empty nor `01`–`56` |
 | Create | `customer.dateOfBirth must be YYYY-MM-DD` | Wrong date format, or not a real date |
 | Create | `customer.dateOfBirth must not be after today` | Date of birth is later than today in Asia/Shanghai |
 | Create | `customer.birthPlace must be a mainland China province code (GB/T 2260)` | Place of birth is not one of the 31 codes in [**birthPlace**](#birth-place) |
-| Create | `customer.birthPlace must not be blank` | Place of birth is required for this merchant but was not sent |
 | Create | `returnUrl must not be blank` | Return URL is empty |
 | Create | `returnUrl length must be at most 1024` | Return URL exceeds 1024 characters |
 | Create | `returnUrl must start with http:// or https://` | Return URL is not an http(s) URL |
@@ -557,7 +552,7 @@ All three APIs check these before any business logic, in this order: missing sig
 ```json
 {
   "code": 500100000,
-  "msg": "customer.country must be CN, HK, MO or TW",
+  "msg": "customer.country must be CN",
   "data": null
 }
 ```
@@ -579,8 +574,8 @@ All three APIs check these before any business logic, in this order: missing sig
   - The language follows the browser: Chinese for `zh*`, English otherwise; the user can switch on the page. The link carries no language parameter.
   - The checkout has no appeal entry.
   - If the signature was tampered with, the order does not exist or the page request fails, the checkout shows "invalid link" without a return-to-merchant button.
-  - The page refreshes the status every 10 seconds. If the order is still processing 30 minutes after the proof was submitted, it shows a timeout notice.
-  - The "Return to merchant" button appears only on terminal pages and after a processing timeout.
+  - The page refreshes the status every 10 seconds. If the order is still processing 30 minutes after the proof was submitted, it shows a timeout notice; the order status does not change.
+  - The "Return to merchant" button appears on the processing page and on terminal pages, not on the payment page.
   - "Return to merchant" navigates the top-level window. When the checkout is embedded in an iframe with `sandbox`, allow top navigation (`allow-top-navigation`).
   - Give `checkoutUrl` only to the user of that order.
 - **Appeals and supplementary materials**: appeals are raised only by the partner on orders that are verifying; merchants cannot raise appeals. While an order is under appeal, or while a post-completion appeal raised by the partner on a completed order is open, the merchant can add supplementary materials in the merchant portal under "Fiat Pay-in/Pay-out › Fiat Pay-in Records", not through these OpenAPIs.
