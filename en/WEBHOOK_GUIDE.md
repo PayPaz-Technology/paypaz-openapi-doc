@@ -45,7 +45,7 @@ Exchange events, sent for exchange orders created in the merchant portal and thr
 When configuring a webhook, provide the following:
 
 - **URL**: Endpoint that receives webhook notifications. HTTP and HTTPS are both accepted; use HTTPS in production
-- **Event types**: Events to subscribe to. Selecting none means all events are delivered. A webhook with selected event types is not subscribed to events added later, such as the exchange events; tick them in the merchant portal
+- **Event types**: Events to subscribe to; select at least one. An existing webhook is not subscribed to events added later, such as the exchange events; tick them in the merchant portal
 - **Status**: Enable or disable the webhook. Every enabled URL receives its own delivery
 
 ### 3.2 Security Configuration

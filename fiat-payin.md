@@ -366,10 +366,10 @@ POST /t-api/openapi/v1/op/openapi/fiatPayInOrders
 | ----------------------------------------- | ----------------------------------------- | ---------------------------------------------------------- |
 | `transaction.fiat.payin.proof_submitted`  | 用户提交凭证，进入待核验                              | `proofSubmittedAt`                                         |
 | `transaction.fiat.payin.appealed`         | 进入申诉中（收款服务商发起）                            | `appealType`、`appealedAt`                                  |
-| `transaction.fiat.payin.completed`        | 确认收款，或裁定「无异常 / 资金已到账」后自动结算                | `settlementCurrency`、`feeAmount`、`netCreditAmount`、`completedAt` |
+| `transaction.fiat.payin.completed`        | 确认收款，或运营裁定成功后自动结算                        | `settlementCurrency`、`feeAmount`、`netCreditAmount`、`completedAt` |
 | `transaction.fiat.payin.refunded`         | 运营裁定已退款                                   | `refundAmount`（运营裁定时录入的退款金额）、`refundedAt`                   |
 | `transaction.fiat.payin.cancelled`        | 运营在管理系统取消待付款订单                            | `cancelReason`、`cancelledAt`                               |
-| `transaction.fiat.payin.failed`           | 裁定资金未到账                                   | `failReason`、`failedAt`                                    |
+| `transaction.fiat.payin.failed`           | 运营裁定失败                                    | `failReason`、`failedAt`                                    |
 
 **载荷格式与查询接口不同：**
 - 金额是去掉末尾 0 的十进制字符串，例如 `"216000"`、`"1080"`；手续费为 0 时是 `"0"`。

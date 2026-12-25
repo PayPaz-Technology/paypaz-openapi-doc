@@ -340,10 +340,10 @@
   <tbody>
     <tr><td><code>transaction.fiat.payin.proof_submitted</code></td><td>用户提交凭证，进入待核验</td><td><code>proofSubmittedAt</code></td></tr>
     <tr><td><code>transaction.fiat.payin.appealed</code></td><td>进入申诉中（收款服务商发起）</td><td><code>appealType</code>、<code>appealedAt</code></td></tr>
-    <tr><td><code>transaction.fiat.payin.completed</code></td><td>确认收款，或裁定「无异常 / 资金已到账」后自动结算</td><td><code>settlementCurrency</code>、<code>feeAmount</code>、<code>netCreditAmount</code>、<code>completedAt</code></td></tr>
+    <tr><td><code>transaction.fiat.payin.completed</code></td><td>确认收款，或运营裁定成功后自动结算</td><td><code>settlementCurrency</code>、<code>feeAmount</code>、<code>netCreditAmount</code>、<code>completedAt</code></td></tr>
     <tr><td><code>transaction.fiat.payin.refunded</code></td><td>运营裁定已退款</td><td><code>refundAmount</code>（运营裁定时录入的退款金额）、<code>refundedAt</code></td></tr>
     <tr><td><code>transaction.fiat.payin.cancelled</code></td><td>运营在管理系统取消待付款订单</td><td><code>cancelReason</code>、<code>cancelledAt</code></td></tr>
-    <tr><td><code>transaction.fiat.payin.failed</code></td><td>裁定资金未到账</td><td><code>failReason</code>、<code>failedAt</code></td></tr>
+    <tr><td><code>transaction.fiat.payin.failed</code></td><td>运营裁定失败</td><td><code>failReason</code>、<code>failedAt</code></td></tr>
   </tbody>
 </table>
 <p><strong>载荷格式与查询接口不同：</strong></p>

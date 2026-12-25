@@ -112,7 +112,7 @@ POST /t-api/openapi/v1/op/openapi/createFxOrder
 - **Freezing**: on success the available balance of the paying account immediately drops by `fromAmount`, which is frozen. CNY → USDT freezes the fiat account (CNY); USDT → CNY freezes USDT on the chosen network in the token account.
 - **Nothing is credited while pending review**: the receiving account is credited only after the platform confirms.
 - **Duplicate protection**: `merchantFxNo` is unique per merchant. Submitting it again returns `500105206` with the original exchange order number in `data.fxNo`; no new order is created and nothing is frozen again. See [**Duplicate protection by merchantFxNo**](#idempotency).
-- **Unknown result**: if the request times out, or returns `500105209` or `System error`, the exchange order may already exist. Check it with [**Query Exchange Order**](#query-fx-order) by `merchantFxNo`. **Do not place the order again with a new `merchantFxNo`**, or you may exchange twice.
+- **Unknown result**: if the request times out or returns `500105209`, the exchange order may already exist. Check it with [**Query Exchange Order**](#query-fx-order) by `merchantFxNo`. **Do not place the order again with a new `merchantFxNo`**, or you may exchange twice.
 
 > Request Body
 
@@ -323,7 +323,7 @@ See [**FxOrderVO Properties**](#fx-order-vo) for the fields of `data`.
 
 Sent when an exchange order reaches a terminal state, for exchange orders created through the Open API and in the merchant portal alike. Configure the callback URL and subscribe to events under "Developer › Webhooks" in the merchant portal; see the [**Webhook Guide**](WEBHOOK_GUIDE.md) for the signature, headers and retry rules.
 
-**Check your subscription**: if a callback URL has an event subscription, the three exchange events below must be ticked for it to receive them. Existing callback URLs are not subscribed automatically. A callback URL without an event subscription receives all events.
+**Check your subscription**: a callback URL receives the three exchange events below only if they are ticked for it. Existing callback URLs are not subscribed automatically; edit them in the merchant portal and tick the events.
 
 | eventType | Trigger | Extra fields |
 | --- | --- | --- |
@@ -447,7 +447,7 @@ For field validation, `msg` is an English field description and does not follow 
 | Quote, Create | `amount must be greater than 0 with at most 18 integer digits and 2 decimal places` | The amount is 0, has more than 2 decimals or more than 18 integer digits, or is not a number |
 | Cancel, Query | `fxNo or merchantFxNo is required` | Neither number was passed |
 | All | `参数类型错误` / `parameter type error` | The body is not valid JSON or a field has the wrong type. This message follows the language |
-| All | `系统异常` / `System error` | Unknown runtime exception. This message follows the language. On create and cancel, treat it like `500105209` |
+| All | `系统异常` / `System error` | The request failed before the exchange was processed. Retry later, and keep the original `merchantFxNo` on create. This message follows the language |
 
 ---
 

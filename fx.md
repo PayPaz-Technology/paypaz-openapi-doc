@@ -112,7 +112,7 @@ POST /t-api/openapi/v1/op/openapi/createFxOrder
 - **冻结**：下单成功后，支付账户的可用余额立即减少 `fromAmount` 并冻结。CNY → USDT 冻结法币账户（CNY），USDT → CNY 冻结代币账户所选网络的 USDT。
 - **待审核期间不到账**：平台确认后才入账到目标账户。
 - **防重**：同一商户的 `merchantFxNo` 唯一。重复提交返回 `500105206`，`data.fxNo` 为原兑换单号，不会再生成兑换单，也不会再次冻结，见[**商户兑换单号防重**](#idempotency)。
-- **结果不明**：请求超时、返回 `500105209` 或「系统异常」时，兑换单可能已经生成。请用[**查询兑换单**](#query-fx-order)按 `merchantFxNo` 确认，**不要换新的 `merchantFxNo` 重新下单**，否则可能重复兑换。
+- **结果不明**：请求超时或返回 `500105209` 时，兑换单可能已经生成。请用[**查询兑换单**](#query-fx-order)按 `merchantFxNo` 确认，**不要换新的 `merchantFxNo` 重新下单**，否则可能重复兑换。
 
 > Body 请求参数
 
@@ -323,7 +323,7 @@ GET /t-api/openapi/v1/op/openapi/queryFxOrder?fxNo=FX20261222000001
 
 兑换单进入终态时推送，Open API 与商户后台发起的兑换单都推送。在商户后台「开发者 › Webhooks」配置回调地址并订阅事件，签名、请求头与重试规则见 [**webhook说明**](WEBHOOK_GUIDE.md)。
 
-**请确认已订阅**：回调地址设置了事件订阅时，需要勾选下面三个兑换事件才会收到推送，已有的回调地址不会自动加订；没有设置事件订阅的回调地址会收到全部事件。
+**请确认已订阅**：回调地址要勾选下面三个兑换事件才会收到推送。已有的回调地址不会自动加订，请在商户后台编辑后勾选。
 
 | eventType                  | 触发                          | 额外字段                        |
 | -------------------------- | --------------------------- | --------------------------- |
@@ -447,7 +447,7 @@ GET /t-api/openapi/v1/op/openapi/queryFxOrder?fxNo=FX20261222000001
 | 询价、创建 | `amount must be greater than 0 with at most 18 integer digits and 2 decimal places` | 支付金额为 0、超过 2 位小数、整数部分超过 18 位，或不是数字  |
 | 撤回、查询 | `fxNo or merchantFxNo is required`                                                 | 两个单号都没有传                          |
 | 全部    | `参数类型错误` / `parameter type error`                                                  | 请求体不是合法 JSON，或字段类型不对。此条随语言切换         |
-| 全部    | `系统异常` / `System error`                                                            | 未知的运行时异常。此条随语言切换。创建与撤回遇到时请按 `500105209` 处理 |
+| 全部    | `系统异常` / `System error`                                                            | 请求在进入兑换处理前失败，请稍后重试，创建时沿用原来的 `merchantFxNo`。此条随语言切换 |
 
 ---
 

@@ -364,10 +364,10 @@ The body has only `eventType` and `data`. The common fields of `data` are `order
 | ----------------------------------------- | ----------------------------------------- | ---------------------------------------------------------- |
 | `transaction.fiat.payin.proof_submitted` | The user submitted the proof; the order is verifying | `proofSubmittedAt` |
 | `transaction.fiat.payin.appealed` | The order entered an appeal (raised by the partner) | `appealType`, `appealedAt` |
-| `transaction.fiat.payin.completed` | Collection confirmed, or settled automatically after a "no abnormality / funds arrived" ruling | `settlementCurrency`, `feeAmount`, `netCreditAmount`, `completedAt` |
+| `transaction.fiat.payin.completed` | Collection confirmed, or settled automatically after operations ruled the order successful | `settlementCurrency`, `feeAmount`, `netCreditAmount`, `completedAt` |
 | `transaction.fiat.payin.refunded` | Operations ruled the order refunded | `refundAmount` (the refund amount entered by operations), `refundedAt` |
 | `transaction.fiat.payin.cancelled` | Operations cancelled a pending-payment order in the operations console | `cancelReason`, `cancelledAt` |
-| `transaction.fiat.payin.failed` | Ruled that the funds did not arrive | `failReason`, `failedAt` |
+| `transaction.fiat.payin.failed` | Operations ruled the order failed | `failReason`, `failedAt` |
 
 **The payload format differs from the query APIs:**
 - Amounts are decimal strings without trailing zeros, e.g. `"216000"`, `"1080"`; a zero fee is `"0"`.
